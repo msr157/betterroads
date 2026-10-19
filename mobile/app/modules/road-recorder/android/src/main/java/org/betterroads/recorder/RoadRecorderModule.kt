@@ -39,7 +39,8 @@ class RoadRecorderModule : Module() {
     Name("RoadRecorder")
     AsyncFunction("status") { Journal.status(context) }
     AsyncFunction("start") { config: String ->
-      check(appContext.currentActivity?.hasWindowFocus() == true) { "Open the app before starting a journey." }
+      val activity = appContext.currentActivity
+      check(activity != null && !activity.isFinishing && !activity.isDestroyed) { "Open the app before starting a journey." }
       synchronized(Journal.lock) {
         check(Journal.read(context) == null) { "Finish the saved journey before starting another." }
         val value = JSONObject().put("id", UUID.randomUUID().toString())

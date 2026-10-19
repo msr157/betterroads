@@ -8,6 +8,8 @@ ios/
 # android/ directory is generated, while this module is source code.
 !modules/road-recorder/android/
 !modules/road-recorder/android/**
+modules/road-recorder/android/build/
+modules/road-recorder/android/.cxx/
 release/
 *.log
 .env*.local
