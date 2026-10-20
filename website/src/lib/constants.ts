@@ -14,15 +14,15 @@ export const VIDEO_URL = 'https://www.youtube.com/watch?v=AbhE5Wfmoes';
 export const SITE = {
   name: 'BetterRoads',
   wordmark: 'betterroads',
-  tagline: 'Freedom From Potholes',
-  taglineHindi: 'गड्ढों से आज़ादी',
+  tagline: 'Victory Over Potholes',
+  taglineHindi: 'गड्ढों पर विजय',
   mission:
     'BetterRoads turns the phone in your pocket into proof — and proof into pressure.',
   provocation:
     'You stopped complaining about the roads. That\'s exactly what they were counting on.',
   methodline: 'Redesigning the civic environment with tech & behavioural science.',
   url: 'https://betterroads.org',
-  launchLabel: 'Launching this Independence Day',
+  launchLabel: 'Vijayadashami',
 } as const;
 
 /**

@@ -745,4 +745,52 @@ router.get('/feedback', async (c) => {
   return c.json({ ok: true, feedback: rows });
 });
 
+router.get('/reference', async (c) => {
+  try {
+    const [sources, runs, counts] = await Promise.all([
+      db.execute(sql`
+        SELECT id, title, publisher, url, page_url AS "pageUrl", statement_as_of AS "asOf",
+               retrieved_at AS "retrievedAt", last_status AS "lastStatus", last_error AS "lastError",
+               row_count AS "rowCount"
+        FROM reference.sources
+      `),
+      db.execute(sql`
+        SELECT id, source_id AS "sourceId", started_at AS "startedAt", finished_at AS "finishedAt",
+               status, rows_written AS "rowsWritten", error
+        FROM reference.fetch_runs
+        ORDER BY id DESC
+        LIMIT 8
+      `),
+      db.execute(sql`
+        SELECT
+          (SELECT count(*)::int FROM reference.highway_stretches) AS stretches,
+          (SELECT count(*)::int FROM reference.roads) AS roads,
+          (SELECT count(*)::int FROM reference.places) AS places,
+          (SELECT count(*)::int FROM reference.district_road_works) AS "districtWorks",
+          (SELECT count(*)::int FROM reference.field_units) AS "fieldUnits"
+      `),
+    ]);
+    const countRow = counts[0] as {
+      stretches?: number;
+      roads?: number;
+      places?: number;
+      districtWorks?: number;
+      fieldUnits?: number;
+    } | undefined;
+    return c.json({
+      ok: true,
+      sources,
+      runs,
+      stretchCount: countRow?.stretches ?? 0,
+      roadCount: countRow?.roads ?? 0,
+      placeCount: countRow?.places ?? 0,
+      districtWorkCount: countRow?.districtWorks ?? 0,
+      fieldUnitCount: countRow?.fieldUnits ?? 0,
+    });
+  } catch (error) {
+    console.error('[admin] reference', error);
+    return c.json({ ok: false, error: 'Reference schema is not available.' }, 503);
+  }
+});
+
 export { router as adminRouter };

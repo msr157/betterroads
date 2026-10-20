@@ -99,6 +99,27 @@
       "when": 1788390000000,
       "tag": "0013_pothole_hotspots",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1789100000000,
+      "tag": "0014_reference_authorities",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1789200000000,
+      "tag": "0015_reference_roads",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1789300000000,
+      "tag": "0016_reference_places",
+      "breakpoints": true
     }
   ]
 }

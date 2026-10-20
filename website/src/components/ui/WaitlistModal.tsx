@@ -115,7 +115,7 @@ export default function WaitlistModal({ isOpen, onClose, currentCount, onJoined 
       if (typeof json.count === 'number') onJoined(json.count);
       if (json.already) {
         setStatus('already');
-        setMessage('You\'re already on the list. See you on 15 August!');
+        setMessage('You\'re already on the list. The map is open.');
       } else {
         setStatus('success');
         setBurst((b) => b + 1);
@@ -262,8 +262,7 @@ export default function WaitlistModal({ isOpen, onClose, currentCount, onJoined 
                     Join the movement
                   </h2>
                   <p style={{ marginTop: '0.5rem', fontSize: '0.9rem', lineHeight: 1.6, color: 'var(--color-ink-2)' }}>
-                    Be first through the gate when BetterRoads launches on{' '}
-                    <strong style={{ color: 'var(--color-ink)' }}>15 August</strong>. No spam — just the launch.
+                    Leave your email and we will write when there is something worth opening. No spam.
                   </p>
 
                   <form onSubmit={handleSubmit} style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
@@ -453,7 +452,7 @@ export default function WaitlistModal({ isOpen, onClose, currentCount, onJoined 
                     {status === 'already' ? 'Already in.' : 'You\'re in.'}
                   </h2>
                   <p style={{ marginTop: '0.5rem', fontSize: '0.875rem', lineHeight: 1.6, color: 'var(--color-ink-2)' }}>
-                    {message || 'Welcome to the movement. We\'ll email you the moment we go live on Independence Day.'}
+                    {message || 'Welcome to the movement. The public map is open.'}
                   </p>
                   {typeof currentCount === 'number' && (
                     <p style={{ marginTop: '1.25rem', fontSize: '0.875rem', color: 'var(--color-ink-2)' }}>

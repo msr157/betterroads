@@ -123,6 +123,23 @@ body {
     color: transparent;
   }
 
+  /* Marigold, gold, and vermillion — the Dussehra hairline */
+  .festival-rule {
+    background-image: linear-gradient(
+      to right,
+      #c83b2a 0 22%,
+      #e8b923 22% 56%,
+      #e0611c 56% 100%
+    );
+  }
+
+  .dussehra-glow {
+    background:
+      radial-gradient(ellipse 58% 42% at 50% 8%, rgba(232, 185, 35, 0.34), transparent 68%),
+      radial-gradient(ellipse 32% 28% at 8% 92%, rgba(200, 59, 42, 0.12), transparent 72%),
+      radial-gradient(ellipse 28% 24% at 94% 78%, rgba(224, 97, 28, 0.14), transparent 70%);
+  }
+
   /* Thin three-stripe flag rule — the single recurring tricolor motif */
   .flag-rule {
     background-image: linear-gradient(
@@ -221,6 +238,22 @@ body {
 }
 
 /* Respect users who prefer less motion */
+@media (prefers-reduced-motion: no-preference) {
+  .dussehra-glow {
+    animation: dussehra-breathe 9s ease-in-out infinite;
+  }
+}
+
+@keyframes dussehra-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

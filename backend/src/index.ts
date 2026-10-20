@@ -8,6 +8,7 @@ import { globalApiRateLimitMiddleware } from './middleware/rateLimit.js';
 import { waitlistRouter } from './routes/waitlist.js';
 import { travelDataRouter } from './routes/traveldata.js';
 import { publicRoadsRouter } from './routes/publicRoads.js';
+import { referencePublicRouter } from './routes/referencePublic.js';
 import { adminRouter } from './routes/admin.js';
 import { mobileAuthRouter } from './routes/mobileAuth.js';
 import { collectionRouter } from './routes/collection.js';
@@ -60,6 +61,7 @@ app.route('/api/mobile', mobileAuthRouter);
 
 /** Public map + timeline read API */
 app.route('/api/public', publicRoadsRouter);
+app.route('/api/public/reference', referencePublicRouter);
 
 /** Internal admin API (bearer-token protected, see routes/admin.ts) */
 app.route('/api/admin', adminRouter);

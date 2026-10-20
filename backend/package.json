@@ -13,6 +13,12 @@
     "db:studio": "drizzle-kit studio",
     "gen:disposable": "node scripts/gen-disposable.mjs",
     "collection:cleanup": "tsx scripts/cleanup-collection-objects.ts",
+    "reference:sync": "tsx scripts/sync-authorities.ts",
+    "places:sync": "tsx scripts/sync-places.ts",
+    "district-works:sync": "tsx scripts/sync-district-works.ts",
+    "field-units:sync": "tsx scripts/sync-field-units.ts",
+    "reference:sync-all": "tsx scripts/sync-reference-all.ts",
+    "roads:sync": "tsx scripts/sync-roads.ts",
     "test": "tsx --test src/**/*.test.ts"
   },
   "dependencies": {
@@ -23,7 +29,9 @@
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.44.2",
     "hono": "^4.7.11",
+    "osm-pbf-parser": "^2.3.0",
     "postgres": "^3.4.5",
+    "unpdf": "^1.9.1",
     "zod": "^3.25.67"
   },
   "devDependencies": {

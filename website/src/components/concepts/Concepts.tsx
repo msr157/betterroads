@@ -279,7 +279,7 @@ export default function Concepts({ path }: { path: string }) {
     const id = path.split('/')[2] as ConceptId | undefined;
     const current = concepts.find((item) => item.id === id);
     document.title = current ? `${current.name} — BetterRoads concept` : 'BetterRoads homepage concepts';
-    return () => { document.title = 'BetterRoads — Freedom From Potholes'; };
+    return () => { document.title = 'BetterRoads — Happy Dussehra'; };
   }, [path]);
   const id = path.split('/')[2] as ConceptId | undefined;
   if (!id) return <ConceptIndex />;

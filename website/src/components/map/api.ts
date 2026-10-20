@@ -179,6 +179,92 @@ export async function fetchLeaderboard(period: 'monthly' | 'lifetime'): Promise<
   return (await res.json()).contributors ?? [];
 }
 
+export type HighwayStretch = {
+  id?: string;
+  nhNumber: string;
+  oldNhNumber: string | null;
+  description: string;
+  stateUt: string;
+  lengthKm: number | null;
+  sourceUrl: string;
+  sourceAsOf: string;
+  fetchedAt: string;
+  authorityName: string;
+  authorityUrl: string;
+  authorityNote: string;
+  stateDepartmentName: string | null;
+  stateDepartmentUrl: string | null;
+  stateDepartmentNote: string | null;
+  roadName?: string | null;
+  roadClass?: string | null;
+  kind?: 'schedule' | 'mapped';
+};
+
+export type PlaceReference = {
+  id: string;
+  lgdCode: number;
+  kind: 'state' | 'district' | 'subdistrict' | 'block' | 'ulb';
+  name: string;
+  nameLocal: string | null;
+  parentId: string | null;
+  stateUt: string;
+  census2011Code: string | null;
+  fetchedAt: string;
+};
+
+export type DistrictRoadWork = {
+  id: string;
+  districtLgdCode: number | null;
+  stateUt: string;
+  districtName: string;
+  scheme: string;
+  roadCount: number;
+  lengthKm: number;
+  expenditure: number | null;
+  sourceUrl: string;
+  asOf: string;
+  fetchedAt: string;
+};
+
+export type FieldUnit = {
+  id: string;
+  agency: string;
+  unitKind: string;
+  name: string;
+  stateUt: string;
+  parentUnitId: string | null;
+  sourceUrl: string;
+  sourceAsOf: string;
+  fetchedAt: string;
+};
+
+export type HighwayLookup = {
+  ok: boolean;
+  disclaimer: string;
+  hint?: string;
+  error?: string;
+  source?: { title: string; publisher: string; url: string; pageUrl: string; asOf: string; retrievedAt: string | null } | null;
+  mapSource?: { title: string; publisher: string; url: string; pageUrl: string; asOf: string } | null;
+  placesSource?: { title: string; publisher: string; url: string; pageUrl: string; asOf: string } | null;
+  worksSource?: { title: string; publisher: string; url: string; pageUrl: string; asOf: string } | null;
+  fieldUnitsSource?: { title: string; publisher: string; url: string; pageUrl: string; asOf: string } | null;
+  stretches: HighwayStretch[];
+  places?: PlaceReference[];
+  districtWorks?: DistrictRoadWork[];
+  fieldUnits?: FieldUnit[];
+};
+
+export async function fetchHighways(nh: string, state: string, district?: string): Promise<HighwayLookup> {
+  const params = new URLSearchParams();
+  if (nh.trim()) params.set('nh', nh.trim());
+  if (state.trim()) params.set('state', state.trim());
+  if (district?.trim()) params.set('district', district.trim());
+  const res = await fetch(`${API_URL}/api/public/reference/highways?${params}`);
+  const body = await res.json();
+  if (!res.ok && !body?.disclaimer) throw new Error('authority lookup failed');
+  return body;
+}
+
 export async function fetchContracts(): Promise<PublicContract[]> {
   const res = await fetch(`${API_URL}/api/public/contracts`);
   if (!res.ok) throw new Error('contracts request failed');

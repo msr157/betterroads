@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 
-const COLORS = ['#ff9933', '#0a0a0a', '#22c55e', '#ffd24d'];
+const COLORS = ['#e8b923', '#c83b2a', '#e0611c', '#f6c453', '#7a1f16'];
 
 /**
- * Lightweight canvas confetti in the India tricolor palette.
+ * Lightweight canvas confetti in marigold, vermillion, and gold.
  * Each increment of `trigger` fires a fresh burst.
  * No dependencies — respects prefers-reduced-motion.
  */

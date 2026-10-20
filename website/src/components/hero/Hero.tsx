@@ -8,7 +8,6 @@ import { useWaitlist } from "@/components/providers/WaitlistProvider";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SITE, SOCIALS, LEGAL, LAUNCH_DATE_ISO } from "@/lib/constants";
 import Confetti from "@/components/ui/Confetti";
-import Flag from "@/components/ui/Flag";
 
 
 const container: Variants = {
@@ -43,7 +42,8 @@ export default function Hero() {
   const [videoOpen, setVideoOpen] = useState(false);
 
   return (
-    <section className="relative flex min-h-viewport flex-col overflow-hidden px-6 pb-8 pt-7 sm:px-10">
+    <section className="relative flex min-h-viewport flex-col overflow-hidden bg-[#fffaf3] px-6 pb-8 pt-7 sm:px-10">
+      <div aria-hidden className="dussehra-glow pointer-events-none absolute inset-0" />
       <motion.div
         className="mx-auto flex w-full max-w-6xl flex-1 flex-col"
         variants={container}
@@ -103,10 +103,10 @@ export default function Hero() {
           >
             <h1
               className="text-center font-extrabold leading-[0.92] tracking-[-0.04em] text-ink whitespace-normal sm:whitespace-nowrap"
-              style={{ fontFamily: 'var(--font-system)', fontSize: 'clamp(2.75rem, 8.5cqi, 12rem)' }}
+              style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(2.6rem, 7.6cqi, 10.5rem)' }}
             >
               <Line>
-                Freedom from <span className="text-saffron">Potholes.</span>
+                Victory over <span className="text-saffron">Potholes.</span>
               </Line>
             </h1>
           </div>
@@ -125,7 +125,7 @@ export default function Hero() {
 
         {/* ── Footer hairline — the single recurring tricolor motif ────── */}
         <motion.footer variants={fade} className="mt-auto">
-          <div className="flag-rule h-px w-full opacity-70" />
+          <div className="festival-rule h-px w-full opacity-80" />
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
             <span className="eyebrow">A citizen movement for India&apos;s roads</span>
             <div className="flex items-center gap-5">
@@ -149,6 +149,16 @@ export default function Hero() {
   );
 }
 
+function Diya() {
+  return (
+    <svg viewBox="0 0 36 40" className="h-10 w-9" aria-hidden>
+      <path d="M18 3c1.2 3.2.4 5.4-1.2 7.2 2.8-.2 5.2 1.2 5.2 4.1 0 2.2-1.6 3.6-4 3.6s-4-1.4-4-3.6c0-2.9 2.4-4.3 5.2-4.1C16.4 8.4 15.6 6.2 18 3z" fill="#e8b923" />
+      <path d="M7 24c0-4.2 4.8-7 11-7s11 2.8 11 7c0 1.2-2.2 2-5.2 2.4 1.6 1.6 2.2 3.2 2.2 4.4 0 2.6-3.4 4.2-8 4.2s-8-1.6-8-4.2c0-1.2.6-2.8 2.2-4.4C9.2 26 7 25.2 7 24z" fill="#c83b2a" />
+      <path d="M12 31.2c1.6 1.2 3.6 1.8 6 1.8s4.4-.6 6-1.8c-1.2 2.4-3.4 3.6-6 3.6s-4.8-1.2-6-3.6z" fill="#e8b923" />
+    </svg>
+  );
+}
+
 function LaunchContent({ openWaitlist, setVideoOpen }: { openWaitlist: () => void; setVideoOpen: (v: boolean) => void }) {
   const [isLaunched, setIsLaunched] = useState(() => Date.now() >= new Date(LAUNCH_DATE_ISO).getTime());
 
@@ -164,15 +174,24 @@ function LaunchContent({ openWaitlist, setVideoOpen }: { openWaitlist: () => voi
     return (
       <motion.div variants={fade} className="mt-12 flex w-full flex-col items-center">
         <Confetti trigger={1} />
+        <div className="mb-4 flex items-center gap-2" aria-hidden>
+          {Array.from({ length: 9 }).map((_, i) => (
+            <span
+              key={i}
+              className="h-2.5 w-2.5 rounded-full"
+              style={{ background: i % 2 === 0 ? '#e8b923' : '#c83b2a' }}
+            />
+          ))}
+        </div>
         <div className="flex items-center gap-4">
-          <Flag className="w-12 h-8 rounded-sm shadow-sm" />
+          <Diya />
           <p className="font-display text-[clamp(1.5rem,4vw,2.5rem)] font-bold text-ink">
-            Happy Independence Day!
+            Happy Dussehra
           </p>
-          <Flag className="w-12 h-8 rounded-sm shadow-sm" />
+          <Diya />
         </div>
         <p className="mt-4 max-w-lg text-center font-medium text-ink-2">
-          We are officially live. Join the citizen movement to fix India's roads today.
+          The citizen map is live. Mount your phone, take a journey, and leave a public record of the road.
         </p>
         <div className="mt-8 flex flex-col items-center gap-6 sm:flex-row sm:gap-8">
           <a
