@@ -68,7 +68,7 @@ Health check: `GET /health` → `{"status":"ok","service":"betterroads"}`
 
 | Branch | Purpose | Deploys |
 |---|---|---|
-| `main` | Production | ✅ Auto via Dokploy |
+| `main` | Production | ✅ Via `server-mcp` SSH + GitHub Actions CI (swarm/Dokploy retired) |
 | `qa` | Staging / testing | CI only |
 | `development` | Active development | No auto-deploy |
 
@@ -77,14 +77,25 @@ Health check: `GET /health` → `{"status":"ok","service":"betterroads"}`
 ## CI/CD
 
 ```
-git push → GitHub → mirror.yml → Gitea → ci.yml (self-hosted runner)
-  └─ Lint → Tests → Build → Docker → Health Check → Dokploy (main only)
+git push → GitHub → main
+  └─ ci.yml: Lint → Tests → Build → Docker health check
+  └─ server-mcp: SSH to rogue-server (100.82.188.57)
+       → cd /home/rogue-server/services/betterroads && git pull origin main
+       → docker compose up -d --build
+       → curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/health
+       → (expect 200)
+       → cloudflare-mcp: cf_purge_cache (frontends only)
 ```
 
-**Secrets required:**
+Mobile APK/AAB release flow is separate: `.github/workflows/mobile-release.yml`
+triggers on `v*` tags, builds in Docker, and uploads to GitHub Releases via
+`softprops/action-gh-release`. The website's download button at
+`/downloads/BetterRoads.apk` 302-redirects to the latest GitHub release asset
+of the same name.
 
-GitHub: `GITEA_USER`, `GITEA_TOKEN`
-Gitea: `DOKPLOY_WEBHOOK_URL`
+Secrets required in the mobile release workflow: `BETTERROADS_UPLOAD_KEYSTORE_BASE64`,
+`BETTERROADS_KEYSTORE_PASSWORD`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`,
+`EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`.
 
 ---
 

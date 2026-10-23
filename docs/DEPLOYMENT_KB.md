@@ -6,7 +6,19 @@ This document is the BetterRoads reference for architecture, deployment, and tro
 
 ## 🏗️ 1. Architecture Overview
 
-The production pipeline utilizes a modern GitOps approach with Docker Swarm and Cloudflare Tunnels to securely expose internal services without opening ports on the local router.
+> **Note (2026-10-23):** Docker Swarm + Dokploy + Traefik has been fully retired.
+> BetterRoads now runs on the native 3-node fleet (Precision Tower + mainframe + Cloudonfire VPS)
+> orchestrated via NetBird SSH with Cloudflare Tunnels at the edge. This section below describes the
+> **retired** Dokploy Swarm pipeline and is kept for historical reference only.
+>
+> **Current pipeline:** Push to `main` → GitHub Actions CI → `server-mcp` SSHes into the target node →
+> `git pull && docker compose up -d --build` → verify `/health` returns 200 → Cloudflare cache purge.
+> The AI engine (`betterroads-ai`) is a separate Python service on a compute VM with a nightly cron.
+
+### Retired Dokploy Swarm pipeline (for reference, NOT operational)
+
+The historical production pipeline utilized Docker Swarm and Cloudflare Tunnels to securely expose internal
+services without opening ports on the local router.
 
 1. **Source Control (GitHub/Gitea)**: Code is pushed to the `main` branch.
 2. **CI/CD (Dokploy)**: 
@@ -14,7 +26,7 @@ The production pipeline utilizes a modern GitOps approach with Docker Swarm and 
    - It builds each application from its configured Dockerfile: root for the website, `backend/Dockerfile`, and `dashboard/Dockerfile`.
    - It updates the Docker Swarm service for the application (e.g., `app-override-online-sensor-4hx2u6`).
 3. **Internal Routing (Traefik)**:
-   - Dokploy includes a built-in Traefik instance.
+   - Dokploy included a built-in Traefik instance.
    - Traefik automatically reads Docker Swarm labels and creates routing rules (e.g., `Host("betterroads.org") -> Port 80`).
 4. **External Exposure (Cloudflare Tunnel)**:
    - A `cloudflared` daemon runs on the server.
@@ -72,7 +84,7 @@ Whenever setting up a new app like `betterroads.org`, ensure the following:
 
 ---
 
-## 🗺️ 4. Current BetterRoads Deployment Map (as of 2026-08-06)
+## 🗺️ 4. Retired Deployment Map (as of 2026-08-06, DOKPLOY PIPELINE — no longer operational)
 
 | Piece | Where |
 | --- | --- |

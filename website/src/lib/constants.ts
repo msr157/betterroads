@@ -75,12 +75,6 @@ export const STEPS = [
   },
 ] as const;
 
-/** Problem stats — verify figures before launch. */
-export const STATS = [
-  { value: 2000, prefix: '', suffix: '+',  label: 'lives lost to potholes every year in India',     source: 'PLACEHOLDER — verify against MoRTH data' },
-  { value: 5,    prefix: '', suffix: 'L+', label: 'potholes reported across Indian cities annually', source: 'PLACEHOLDER — verify' },
-  { value: 63,   prefix: '', suffix: '%',  label: 'of monsoon road complaints go unresolved',        source: 'PLACEHOLDER — verify' },
-] as const;
 
 /**
  * Android app distribution. APK is served directly from the GitHub release.

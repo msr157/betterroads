@@ -54,4 +54,7 @@ jobs:
 
       - name: Deployment handoff
         if: github.ref == 'refs/heads/main'
-        run: echo "Dokploy deploys main through its configured GitHub webhooks."
+        run: |
+          echo "Dokploy Swarm is retired."
+          echo "Deploy via server-mcp SSH: cd /home/rogue-server/services/betterroads && git pull origin main && docker compose up -d --build"
+          echo "Verify: curl -s http://betterroads.org/api/health (expect {\"ok\":true,...})"
