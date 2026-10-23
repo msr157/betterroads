@@ -64,7 +64,12 @@ jobs:
           BETTERROADS_RELEASE_CHANNEL: ${{ steps.release.outputs.channel }}
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
           EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID }}
-        run: node scripts/build-apk.mjs
+        run: |
+          node scripts/build-apk.mjs
+          # Expose the app.json version to later steps so the publish
+          # step can select only this run's timestamped artifacts.
+          node -e "const v=require('./mobile/app/app.json').expo.version; require('fs').writeFileSync(process.env.GITHUB_ENV, 'APP_VERSION='+v+'\n', {flag:'a'})"
+
 
       - name: Publish stable release
         if: steps.release.outputs.channel == 'stable'
@@ -74,10 +79,17 @@ jobs:
           prerelease: false
           make_latest: true
           generate_release_notes: true
+          # Only this run's freshly built artifacts: a stable build writes
+          # BetterRoads.apk (the stable download the site links) plus
+          # BetterRoads-v<app.json-version>_<timestamp>.apk / .aab. Do NOT
+          # glob the whole release/ directory — it accumulates every
+          # historical build and would leak older-version assets into
+          # each new release. The timestamped pair from this run is
+          # selected via the version read from app.json in the build step.
           files: |
             mobile/app/release/BetterRoads.apk
-            mobile/app/release/BetterRoads-v*.apk
-            mobile/app/release/BetterRoads-v*.aab
+            mobile/app/release/BetterRoads-v${{ env.APP_VERSION }}_*.apk
+            mobile/app/release/BetterRoads-v${{ env.APP_VERSION }}_*.aab
 
       - name: Publish test prerelease
         if: steps.release.outputs.channel == 'test'
