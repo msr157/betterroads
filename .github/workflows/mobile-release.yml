@@ -25,6 +25,12 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # One build at a time — concurrent Gradle builds exhaust the runner
+    # disk (mergeReleaseNativeLibs "No space left on device"), see runs
+    # 40093758223 / 40096821405.
+    concurrency:
+      group: betterroads-android-build
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
 
