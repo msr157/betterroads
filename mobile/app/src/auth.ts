@@ -111,14 +111,27 @@ export async function getCurrentUserId(): Promise<number | null> {
   return value ? Number(value) : null;
 }
 
-export async function exchangeGoogleToken(idToken: string): Promise<UserProfile> {
-  const result = await request<{ token: string; user: UserProfile }>(
-    '/api/mobile/auth/google',
-    { method: 'POST', body: JSON.stringify({ idToken }) },
-  );
+export async function exchangeGoogleToken(
+  idToken: string,
+): Promise<{ user: UserProfile; isNewUser: boolean }> {
+  const deviceUuid = await getDeviceUuid();
+  const result = await request<{
+    token: string;
+    user: UserProfile;
+    isNewUser?: boolean;
+  }>('/api/mobile/auth/google', {
+    method: 'POST',
+    body: JSON.stringify({
+      idToken,
+      deviceUuid,
+      platform: Platform.OS === 'ios' ? 'ios' : 'android',
+      model: Device.modelName ?? null,
+      appVersion: APP_VERSION,
+    }),
+  });
   await setStorageItem(TOKEN_KEY, result.token);
   await cacheUser(result.user);
-  return result.user;
+  return { user: result.user, isNewUser: Boolean(result.isNewUser) };
 }
 
 export async function enterBetterRoads(): Promise<UserProfile> {

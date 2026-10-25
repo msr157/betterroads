@@ -65,21 +65,21 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > mobile/app/signing/betterroads-upload.jks
           printf '%s' "$KEYSTORE_PASSWORD" > mobile/app/signing/keystore-password.txt
 
+      - name: Free disk space on runner
+        shell: bash
+        run: |
+          echo "Freeing disk space on runner..."
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /usr/local/share/powershell 2>/dev/null || true
+          sudo apt-get clean 2>/dev/null || true
+          df -h /
+
       - name: Build signed APK and AAB
         env:
           BETTERROADS_RELEASE_CHANNEL: ${{ steps.release.outputs.channel }}
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
           EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID }}
         run: |
-          # Fail fast if the runner is nearly full — the native lib merge
-          # step needs ~2 GB of free space and otherwise dies 15 min in
-          # with "No space left on device" (see run 40093758223).
           df -h / | awk 'NR==2 {print "Disk free: "$4" ("$5" used)"}'
-          AVAIL_MB=$(df -BM --output=avail / | tail -1 | tr -dc '0-9')
-          if [ "$AVAIL_MB" -lt 3072 ]; then
-            echo "::error::Only ${AVAIL_MB} MB free on / — aborting before build to save 15 min."
-            exit 1
-          fi
           node scripts/build-apk.mjs
           # Expose the app.json version to later steps so the publish
           # step can select only this run's timestamped artifacts.

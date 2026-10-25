@@ -14,7 +14,16 @@ const GENDERS = ['male', 'female', 'non-binary', 'self-described', 'prefer-not-t
 const RESERVED_USERNAMES = new Set(['admin', 'api', 'betterroads', 'google', 'help', 'me', 'moderator', 'root', 'staff', 'support']);
 const usernameSchema = z.string().trim().toLowerCase().min(3).max(24).regex(/^[a-z][a-z0-9_]*$/, 'Use 3-24 lowercase letters, numbers, or underscores, starting with a letter.').refine((value) => !RESERVED_USERNAMES.has(value), 'That username is reserved.');
 
-type GoogleClaims = { sub: string; email: string; name?: string; aud: string; iss: string; exp: string; email_verified: string };
+type GoogleClaims = {
+  sub: string;
+  email: string;
+  name?: string;
+  aud: string;
+  azp?: string;
+  iss: string;
+  exp: string;
+  email_verified: string | boolean;
+};
 type TokenVerifier = (idToken: string) => Promise<GoogleClaims>;
 
 let tokenVerifier: TokenVerifier | null = null;
@@ -29,12 +38,35 @@ export async function verifyGoogleIdToken(idToken: string): Promise<GoogleClaims
   const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
   if (!response.ok) throw new Error('Google rejected the ID token.');
   const claims = (await response.json()) as GoogleClaims;
-  const allowed = (process.env.GOOGLE_CLIENT_IDS ?? process.env.GOOGLE_ANDROID_CLIENT_IDS ?? process.env.GOOGLE_ANDROID_CLIENT_ID ?? '')
-    .split(',').map((v) => v.trim()).filter(Boolean);
+  const allowed = [
+    ...(process.env.GOOGLE_CLIENT_IDS ?? '').split(','),
+    ...(process.env.GOOGLE_WEB_CLIENT_ID ?? '').split(','),
+    ...(process.env.GOOGLE_ANDROID_CLIENT_IDS ?? '').split(','),
+    ...(process.env.GOOGLE_ANDROID_CLIENT_ID ?? '').split(','),
+  ]
+    .map((v) => v.trim())
+    .filter(Boolean);
+
   if (allowed.length === 0) throw new Error('Google OAuth is not configured.');
-  if (!allowed.includes(claims.aud) || !GOOGLE_ISSUERS.has(claims.iss) || claims.email_verified !== 'true' || Number(claims.exp) * 1000 <= Date.now()) {
-    throw new Error('Invalid Google ID token claims.');
+
+  const audMatches = allowed.includes(claims.aud) || (claims.azp && allowed.includes(claims.azp));
+  if (!audMatches) {
+    throw new Error('Invalid Google ID token audience.');
   }
+
+  if (!GOOGLE_ISSUERS.has(claims.iss)) {
+    throw new Error('Invalid Google ID token issuer.');
+  }
+
+  const isEmailVerified = claims.email_verified === 'true' || claims.email_verified === true;
+  if (!isEmailVerified) {
+    throw new Error('Google email is not verified.');
+  }
+
+  if (Number(claims.exp) * 1000 <= Date.now()) {
+    throw new Error('Google ID token has expired.');
+  }
+
   if (!claims.sub || !claims.email) throw new Error('Google token is missing identity claims.');
   return claims;
 }
@@ -119,22 +151,58 @@ router.post('/auth/guest', rateLimitMiddleware, zValidator('json', z.object({
   }
 });
 
-router.post('/auth/google', rateLimitMiddleware, zValidator('json', z.object({ idToken: z.string().min(100).max(10_000) })), async (c) => {
+router.post('/auth/google', rateLimitMiddleware, zValidator('json', z.object({
+  idToken: z.string().min(100).max(10_000),
+  deviceUuid: z.string().uuid().optional(),
+  platform: z.enum(['android', 'ios']).default('android').optional(),
+  model: z.string().trim().max(120).nullable().optional(),
+  appVersion: z.string().trim().max(40).nullable().optional(),
+})), async (c) => {
+  const value = c.req.valid('json');
   try {
-    const claims = await verifyGoogleIdToken(c.req.valid('json').idToken);
+    const claims = await verifyGoogleIdToken(value.idToken);
     const email = claims.email.trim().toLowerCase();
     const [existingBySubject] = await db.select().from(users).where(eq(users.googleSubject, claims.sub)).limit(1);
     if (existingBySubject && existingBySubject.email !== email) {
       return c.json({ ok: false, error: 'The Google account email no longer matches this account.' }, 409);
     }
     let user = existingBySubject;
+    let isNewUser = false;
     if (!user) {
       const [emailOwner] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-      if (emailOwner) return c.json({ ok: false, error: 'This email belongs to an existing account. Enter BetterRoads first, then link Google from Profile.' }, 409);
-      user = await insertUser({ googleSubject: claims.sub, email, name: claims.name || email.split('@')[0] });
+      if (emailOwner) {
+        if (!emailOwner.googleSubject) {
+          const [updated] = await db.update(users).set({ googleSubject: claims.sub, updatedAt: sql`now()` }).where(eq(users.id, emailOwner.id)).returning();
+          user = updated;
+        } else {
+          return c.json({ ok: false, error: 'This email belongs to an existing account. Enter BetterRoads first, then link Google from Profile.' }, 409);
+        }
+      } else {
+        user = await insertUser({ googleSubject: claims.sub, email, name: claims.name || email.split('@')[0] });
+        isNewUser = true;
+      }
+    }
+    if (value.deviceUuid) {
+      const [knownDevice] = await db.select().from(devices).where(eq(devices.deviceUuid, value.deviceUuid)).limit(1);
+      if (knownDevice) {
+        await db.update(devices).set({
+          userId: user.id,
+          lastSeenAt: sql`now()`,
+          model: value.model ?? knownDevice.model,
+          appVersion: value.appVersion ?? knownDevice.appVersion,
+        }).where(eq(devices.id, knownDevice.id));
+      } else {
+        await db.insert(devices).values({
+          userId: user.id,
+          deviceUuid: value.deviceUuid,
+          platform: value.platform ?? 'android',
+          model: value.model ?? null,
+          appVersion: value.appVersion ?? null,
+        });
+      }
     }
     const session = await createUserSession(user.id, c.req.header('user-agent'));
-    return c.json({ ok: true, ...session, user: publicUser(user) });
+    return c.json({ ok: true, isNewUser, ...session, user: publicUser(user) });
   } catch (error) {
     console.error('[mobile/auth/google]', error);
     return c.json({ ok: false, error: error instanceof Error ? error.message : 'Google sign-in failed.' }, 401);

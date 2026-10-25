@@ -326,13 +326,25 @@ export function OnboardingView({
 
             {googleAuthEnabled && onGoogleLogin && (
               <Pressable
-                style={styles.secondaryButton}
+                style={({ pressed }) => [
+                  styles.googleButton,
+                  pressed && styles.buttonPressed,
+                  loading && styles.buttonDisabled,
+                ]}
                 onPress={onGoogleLogin}
                 disabled={loading}
               >
-                <Text style={styles.secondaryButtonText}>
-                  Test Google sign-in
-                </Text>
+                <View style={styles.googleButtonContent}>
+                  <Ionicons
+                    name="logo-google"
+                    size={18}
+                    color="#ffffff"
+                    style={{ marginRight: 10 }}
+                  />
+                  <Text style={styles.googleButtonText}>
+                    Continue with Google
+                  </Text>
+                </View>
               </Pressable>
             )}
 
@@ -594,6 +606,39 @@ const styles = StyleSheet.create({
     color: theme.ink,
     fontSize: 13,
     fontWeight: '700',
+  },
+  googleButton: {
+    backgroundColor: '#161A20',
+    borderWidth: 1,
+    borderColor: '#2D3542',
+    borderRadius: radii.full,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  googleButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googleButtonText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 0.1,
+  },
+  buttonPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.99 }],
+  },
+  buttonDisabled: {
+    opacity: 0.5,
   },
   errorText: {
     color: theme.danger,

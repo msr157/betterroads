@@ -157,23 +157,31 @@ export default function App() {
       if (response.type === 'success') {
         const idToken = response.data.idToken;
         if (!idToken) throw new Error('Google did not return an ID token.');
-        const profile = await exchangeGoogleToken(idToken);
+        const { user: profile, isNewUser } = await exchangeGoogleToken(idToken);
 
-        let initialCity = profile.city;
-        if (detected.cityName && detected.stateCode) {
-          initialCity = `${detected.cityName}, ${detected.stateCode}`;
-        } else if (detected.stateCode) {
-          initialCity = `, ${detected.stateCode}`;
+        if (isNewUser) {
+          let initialCity = profile.city;
+          if (detected.cityName && detected.stateCode) {
+            initialCity = `${detected.cityName}, ${detected.stateCode}`;
+          } else if (detected.stateCode) {
+            initialCity = `, ${detected.stateCode}`;
+          }
+
+          const draftProfile: UserProfile = {
+            ...profile,
+            city: initialCity || profile.city,
+          };
+
+          setUser(draftProfile);
+          setIsInitialSetup(true);
+          setEditingProfile(true);
+        } else {
+          // Returning contributor: keep their existing identity & profile data
+          setUser(profile);
+          setIsInitialSetup(false);
+          setEditingProfile(false);
         }
 
-        const draftProfile: UserProfile = {
-          ...profile,
-          city: initialCity || profile.city,
-        };
-
-        setUser(draftProfile);
-        setIsInitialSetup(true);
-        setEditingProfile(true);
         await flushLegacyQueue();
         await flushCollectionQueue();
         setPending((await legacyPendingCount()) + pendingCollectionCount());

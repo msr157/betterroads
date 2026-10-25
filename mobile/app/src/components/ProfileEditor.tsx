@@ -281,12 +281,22 @@ export function ProfileEditor({
 
           {GOOGLE_AUTH_ENABLED && !user?.googleLinked && (
             <Pressable
-              style={styles.linkGoogleButton}
+              style={({ pressed }) => [
+                styles.linkGoogleButton,
+                pressed && { opacity: 0.85 },
+                saving && { opacity: 0.5 },
+              ]}
               disabled={saving}
               onPress={handleLinkGoogle}
             >
+              <Ionicons
+                name="logo-google"
+                size={16}
+                color="#ffffff"
+                style={{ marginRight: 8 }}
+              />
               <Text style={styles.linkGoogleButtonText}>
-                Link Google Account (Test)
+                Link Google Account
               </Text>
             </Pressable>
           )}
@@ -681,18 +691,21 @@ const styles = StyleSheet.create({
   },
   linkGoogleButton: {
     width: '100%',
-    borderWidth: 1,
-    borderColor: theme.lineStrong,
-    backgroundColor: theme.bg3,
-    borderRadius: radii.full,
-    paddingVertical: 12,
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
+    justifyContent: 'center',
+    backgroundColor: '#161A20',
+    borderWidth: 1,
+    borderColor: '#2D3542',
+    borderRadius: radii.md,
+    paddingVertical: 12,
+    marginTop: 6,
   },
   linkGoogleButtonText: {
-    color: theme.ink,
-    fontSize: 13,
+    color: '#ffffff',
+    fontSize: 14,
     fontWeight: '700',
+    letterSpacing: 0.1,
   },
   selectTrigger: {
     width: '100%',
