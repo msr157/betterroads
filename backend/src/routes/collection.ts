@@ -83,7 +83,9 @@ router.post(
     }
 
     const [ownedDevice] = await db.select().from(devices).where(eq(devices.deviceUuid, input.device.uuid)).limit(1);
-    if (ownedDevice?.userId && ownedDevice.userId !== userId) return c.json({ ok: false, error: 'Device belongs to another account.' }, 409);
+    if (ownedDevice && ownedDevice.userId !== userId) {
+      await db.update(devices).set({ userId, lastSeenAt: sql`now()` }).where(eq(devices.id, ownedDevice.id));
+    }
 
     let authorizationSource = 'STANDARD_ACCOUNT';
     if (input.mode === 'CONTROLLED_RESEARCH') {

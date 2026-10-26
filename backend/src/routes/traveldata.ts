@@ -197,9 +197,9 @@ router.post(
         return c.json({ ok: true, status: 'duplicate', duplicate: true, journeyId: journey.id });
       }
 
-      const [ownedDevice] = await db.select({ userId: devices.userId }).from(devices).where(eq(devices.deviceUuid, device.uuid)).limit(1);
-      if (ownedDevice?.userId && ownedDevice.userId !== userId) {
-        return c.json({ ok: false, error: 'This device is linked to another account.' }, 409);
+      const [ownedDevice] = await db.select({ id: devices.id, userId: devices.userId }).from(devices).where(eq(devices.deviceUuid, device.uuid)).limit(1);
+      if (ownedDevice && ownedDevice.userId !== userId) {
+        await db.update(devices).set({ userId, lastSeenAt: sql`now()` }).where(eq(devices.id, ownedDevice.id));
       }
 
       const quality = evaluateJourneyQuality(payload);
