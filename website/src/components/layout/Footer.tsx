@@ -24,6 +24,36 @@ export default function Footer() {
           </div>
 
           <div className="flex flex-wrap gap-x-8 gap-y-3">
+            <a
+              href="/app"
+              className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
+            >
+              Get App
+            </a>
+            <a
+              href="/releases"
+              className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
+            >
+              Changelog
+            </a>
+            <a
+              href="/map"
+              className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
+            >
+              Map
+            </a>
+            <a
+              href="/privacy"
+              className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
+            >
+              Privacy
+            </a>
+            <a
+              href="/terms"
+              className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
+            >
+              Terms
+            </a>
             {SOCIALS.map((s) => (
               <a
                 key={s.label}

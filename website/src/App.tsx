@@ -5,6 +5,7 @@ import Hero from '@/components/hero/Hero';
 import Terms from '@/components/legal/Terms';
 import Privacy from '@/components/legal/Privacy';
 import AppDownload from '@/components/app/AppDownload';
+import ReleasesPage from '@/components/app/ReleasesPage';
 import DeleteAccount from '@/components/legal/DeleteAccount';
 import FeedbackWidget from '@/components/FeedbackWidget';
 
@@ -34,6 +35,7 @@ export default function App() {
   if (path === '/privacy') return <Privacy />;
   if (path === '/delete-account') return <DeleteAccount />;
   if (path === '/app') return <AppDownload />;
+  if (path === '/releases') return <ReleasesPage />;
   if (import.meta.env.DEV && path === '/testmap') {
     return (
       <Suspense fallback={<div className="flex h-viewport items-center justify-center bg-[#f4f1ea] text-[#161511]">Preparing map concepts…</div>}>

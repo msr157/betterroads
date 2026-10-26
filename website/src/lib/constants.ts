@@ -87,14 +87,14 @@ export const APP_DOWNLOAD = {
   requirement: 'Android 10 or newer',
   packageId: 'org.betterroads.app',
   playStoreUrl: '', // filled when the Play listing goes live
-  releaseNotesUrl: 'https://github.com/msr157/betterroads/releases/tag/v1.5.3',
+  releaseNotesUrl: '/releases',
 } as const;
 
 export const SOCIALS = [
   { label: 'Instagram', href: 'https://www.instagram.com/betterroads_org/' },
   { label: 'X / Twitter', href: 'https://x.com/BetterRoadz' },
   { label: 'LinkedIn', href: 'https://www.linkedin.com/company/betterroads' },
-  { label: 'GitHub', href: 'https://github.com/msr157/betterroads' },
+  { label: 'GitHub', href: 'https://github.com/msr157' },
 ] as const;
 
 export const NAV_LINKS = [

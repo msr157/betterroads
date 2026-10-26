@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { APP_DOWNLOAD, LEGAL, SITE } from '@/lib/constants';
+import { RELEASES } from '@/data/releases';
 
 /**
  * /app — the Android app download page. The APK is distributed straight
@@ -8,9 +9,29 @@ import { APP_DOWNLOAD, LEGAL, SITE } from '@/lib/constants';
  * about the permissions the app asks for.
  */
 export default function AppDownload() {
+  const [modalOpen, setModalOpen] = useState(false);
+
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalOpen(false);
+    };
+    if (modalOpen) {
+      window.addEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [modalOpen]);
+
+  const latestRelease = RELEASES.find((r) => r.isLatest) ?? RELEASES[0]!;
 
   return (
     <div className="min-h-viewport bg-paper text-ink">
@@ -22,6 +43,12 @@ export default function AppDownload() {
             <span className="text-saffron">.</span>
           </a>
           <div className="flex items-center gap-5">
+            <a
+              href="/releases"
+              className="link-underline text-sm font-medium text-ink-2 transition-colors hover:text-ink"
+            >
+              Changelog
+            </a>
             <a
               href="/map"
               className="link-underline text-sm font-medium text-ink-2 transition-colors hover:text-ink"
@@ -70,16 +97,22 @@ export default function AppDownload() {
                   ? ''
                   : 'Coming to Google Play soon.'}
               </p>
-              {APP_DOWNLOAD.releaseNotesUrl && (
-                <a
-                  href={APP_DOWNLOAD.releaseNotesUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="link-underline font-medium text-saffron"
+              <div className="flex items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(true)}
+                  className="link-underline font-medium text-saffron cursor-pointer transition-opacity hover:opacity-80"
                 >
-                  What's new in v{APP_DOWNLOAD.version} →
+                  What&apos;s new in v{APP_DOWNLOAD.version} →
+                </button>
+                <span className="text-ink-3">·</span>
+                <a
+                  href="/releases"
+                  className="link-underline font-medium text-ink-3 hover:text-ink transition-colors"
+                >
+                  All versions
                 </a>
-              )}
+              </div>
             </div>
           </div>
         </div>
@@ -159,6 +192,113 @@ export default function AppDownload() {
           </p>
         </div>
       </main>
+
+      {/* What's New Modal */}
+      {modalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+        >
+          {/* Backdrop */}
+          <div
+            className="fixed inset-0 bg-ink/70 backdrop-blur-sm transition-opacity"
+            onClick={() => setModalOpen(false)}
+          />
+
+          {/* Modal Container */}
+          <div className="relative z-10 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-line bg-paper p-6 sm:p-8 shadow-2xl">
+            {/* Header */}
+            <div className="flex items-start justify-between border-b border-line pb-5">
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex items-center rounded-full bg-saffron/10 px-2.5 py-0.5 text-xs font-bold text-saffron">
+                    Latest Release
+                  </span>
+                  <span className="text-xs font-semibold text-ink-3">
+                    {latestRelease.date}
+                  </span>
+                </div>
+                <h3 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                  v{latestRelease.version} — {latestRelease.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-full p-2 text-ink-3 hover:bg-paper-2 hover:text-ink transition-colors cursor-pointer"
+                aria-label="Close modal"
+              >
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="mt-6 space-y-6">
+              <p className="text-sm leading-relaxed text-ink-2 sm:text-base">
+                {latestRelease.summary}
+              </p>
+
+              {/* Highlights */}
+              <div>
+                <h4 className="eyebrow mb-3">Key Highlights & Improvements</h4>
+                <div className="space-y-4">
+                  {latestRelease.sections.map((section, sIdx) => (
+                    <div key={sIdx} className="space-y-2">
+                      <span className="rounded-md bg-saffron/15 px-2 py-0.5 text-[0.7rem] font-bold uppercase tracking-wider text-saffron">
+                        {section.category}
+                      </span>
+                      <div className="space-y-2.5">
+                        {section.items.map((item, iIdx) => (
+                          <div
+                            key={iIdx}
+                            className="rounded-xl border border-line bg-paper-2 p-3.5 transition-colors"
+                          >
+                            <p className="font-display text-sm font-bold text-ink">
+                              {item.title}
+                            </p>
+                            <p className="mt-1 text-xs leading-relaxed text-ink-2">
+                              {item.description}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Footer Buttons */}
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6">
+              <a
+                href="/releases"
+                className="link-underline text-xs font-semibold text-ink-2 hover:text-ink transition-colors"
+              >
+                View full changelog archive →
+              </a>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-full border border-line px-5 py-2 text-xs font-semibold text-ink hover:bg-paper-2 transition-colors cursor-pointer"
+                >
+                  Close
+                </button>
+                <a
+                  href={APP_DOWNLOAD.apkUrl}
+                  download={APP_DOWNLOAD.apkName}
+                  className="rounded-full bg-saffron px-5 py-2 text-xs font-semibold text-paper shadow-sm hover:bg-ink transition-colors"
+                >
+                  Download APK
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

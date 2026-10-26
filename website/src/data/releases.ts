@@ -1,0 +1,268 @@
+export type ReleaseItem = {
+  version: string;
+  tag: string;
+  date: string;
+  isLatest?: boolean;
+  title: string;
+  summary: string;
+  sections: {
+    category: string;
+    items: {
+      title: string;
+      description: string;
+    }[];
+  }[];
+  apkUrl?: string;
+  apkSize?: string;
+};
+
+export const RELEASES: ReleaseItem[] = [
+  {
+    version: '1.5.3',
+    tag: 'v1.5.3',
+    date: '26 October 2026',
+    isLatest: true,
+    title: 'Mobile Phone OTP, Algorithmic Usernames & Queue Auto-Sync',
+    summary:
+      'A major update introducing seamless Indian mobile number (+91) OTP authentication, sovereign road-themed algorithmic usernames, cross-account linking, edge ingestion capacity expansion to 50MB, and complete resolution of offline collection queue lockouts.',
+    apkUrl: '/downloads/BetterRoads.apk',
+    apkSize: '39.5 MB',
+    sections: [
+      {
+        category: 'Authentication & Sovereign Identity',
+        items: [
+          {
+            title: 'Mobile Number OTP Login (+91)',
+            description:
+              'Indian contributors can now sign in or register in seconds using their 10-digit mobile number with a secure 6-digit verification code. No passwords required.',
+          },
+          {
+            title: 'Algorithmic Road Usernames & Shuffle',
+            description:
+              'New contributors receive sovereign road-themed handles (e.g. route_pilot_481, metro_ranger_219). Includes a 1-tap "Suggest Handles" generator and real-time availability checks.',
+          },
+          {
+            title: 'Cross-Account Linking',
+            description:
+              'Contributors can now link their Google account and mobile phone number from their profile settings, allowing multi-channel sign-in.',
+          },
+          {
+            title: 'Sovereign Guest Mode',
+            description:
+              'Immediate anonymous entry remains fully supported for zero-friction mapping without requiring email or phone.',
+          },
+        ],
+      },
+      {
+        category: 'Ingestion Pipeline & Offline Reliability',
+        items: [
+          {
+            title: 'Offline Queue Auto-Sync & Tap to Upload',
+            description:
+              'Resolved the issue where offline journeys became stuck in the upload queue. The app now features automatic background syncing upon network reconnect, and an interactive "Tap to upload now" button.',
+          },
+          {
+            title: '50MB Ingestion Ceiling on Edge Proxies',
+            description:
+              'Raised Nginx reverse proxy payload ceilings from 1MB to 50MB across both edge anchors, allowing long journeys with dense candidate feature windows to upload without 413 rejections.',
+          },
+          {
+            title: 'Automatic Session Adoption',
+            description:
+              'Eliminated 409 device conflict rejections on the backend. When a guest contributor logs in, any previously recorded local journeys are automatically re-bound and attributed to their authenticated account.',
+          },
+        ],
+      },
+      {
+        category: 'Profile & Demographics',
+        items: [
+          {
+            title: 'Age Calculation & Age Brackets',
+            description:
+              'Date of birth picker now automatically calculates and displays age and civic bracket (e.g., 24 years old, 18–24 bracket).',
+          },
+          {
+            title: 'Strict 3-Choice Gender Chips',
+            description:
+              'Streamlined demographic input with Male, Female, and Prefer not to say options.',
+          },
+          {
+            title: 'GPS City Auto-Fill',
+            description:
+              'Reverse geocoding automatically fills the user\'s Indian district/state on first run with searchable manual pickers.',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '1.5.2',
+    tag: 'v1.5.2',
+    date: '26 October 2026',
+    title: 'Google Sign-In Client ID Bundling & Auth Hardening',
+    summary:
+      'Fixed Google ID token acquisition by embedding client IDs directly into the release bundle, along with backend device re-assignment updates.',
+    sections: [
+      {
+        category: 'Authentication',
+        items: [
+          {
+            title: 'Client ID Static Injection',
+            description:
+              'Embedded Google Web Client ID directly into mobile app bundle configuration, preventing runtime environment variable drops on standalone release builds.',
+          },
+          {
+            title: 'Device Re-Assignment',
+            description:
+              'Allowed authenticated user sessions to claim device UUIDs cleanly during token exchange.',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '1.5.1',
+    tag: 'v1.5.1',
+    date: '26 October 2026',
+    title: 'Google Sign-In Hardening & Session Persistence',
+    summary:
+      'Hardened Google 1-Tap authentication across release channels and added robust session token caching.',
+    sections: [
+      {
+        category: 'Security & Auth',
+        items: [
+          {
+            title: 'Google Sign-In Scopes',
+            description:
+              'Standardized Google OAuth scopes for profile and email with offline access token configuration.',
+          },
+          {
+            title: 'SecureStore & Storage Fallbacks',
+            description:
+              'Cross-platform safe session token storage utilizing Expo SecureStore on Android/iOS with asynchronous storage fallback.',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '1.5.0',
+    tag: 'v1.5.0',
+    date: '24 October 2026',
+    title: 'Admin Dashboard Audit & Core Mobile Updates',
+    summary:
+      'Comprehensive audit of admin dashboard services, contributor management views, and mobile engine maintenance.',
+    sections: [
+      {
+        category: 'Platform & Admin',
+        items: [
+          {
+            title: 'Dashboard Authority Sync',
+            description:
+              'Enhanced administrative dashboard synchronization with municipal and highway authority rosters.',
+          },
+          {
+            title: 'Mobile Sensor Baseline',
+            description:
+              'Updated baseline thresholds for high-frequency accelerometer and gyroscope capture.',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '1.4.2',
+    tag: 'v1.4.2',
+    date: '19 October 2026',
+    title: 'Mobile Journey Recording Lifecycle Fix',
+    summary:
+      'Resolved foreground service launch race conditions on Android 14/15 devices during runtime permission prompts.',
+    sections: [
+      {
+        category: 'Mobile Engine',
+        items: [
+          {
+            title: 'Permission Window Focus Fix',
+            description:
+              'Resolved RoadRecorder.start rejection caused by asynchronous window focus loss during Android runtime location permission dialogs.',
+          },
+          {
+            title: 'Samsung One UI & Overlay Compatibility',
+            description:
+              'Prevented recording launch interruptions when floating overlays, edge panels, or multi-window modes are active.',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '1.3.0',
+    tag: 'v1.3.0',
+    date: '5 September 2026',
+    title: 'Vehicle-Separated Data Collection & Research Toolkit',
+    summary:
+      'Major milestone shipping the vehicle-separated data collection system (v3), ML research toolkit, and research surfaces on the admin dashboard.',
+    sections: [
+      {
+        category: 'Sensor Engine v3',
+        items: [
+          {
+            title: 'Vehicle-Separated Collection Profiles',
+            description:
+              'Potholes produce fundamentally different acceleration signatures in cars, bikes, and auto-rickshaws. BetterRoads now records, normalizes, and trains models per vehicle class.',
+          },
+          {
+            title: 'Controlled Research Mode',
+            description:
+              'Authorized research devices can securely capture raw high-rate sensor windows directly to private storage with cryptographic checksums.',
+          },
+          {
+            title: 'Deterministic Gzip Encoding',
+            description:
+              'Engine-level compression of sensor delta timestamps with zero identity or personal tracking leakage.',
+          },
+        ],
+      },
+      {
+        category: 'Road Quality Index',
+        items: [
+          {
+            title: 'Bounded RQI Scoring',
+            description:
+              'Introduced mathematical 0–100 Road Quality Index (RQI) penalizing road roughness, vibrations, and severe impact anomalies.',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: '1.0.0',
+    tag: 'v1.0.0',
+    date: '14 August 2026',
+    title: 'Independence Day Launch — Freedom From Potholes',
+    summary:
+      'The initial public launch of BetterRoads. Transforming smartphones into road condition sensors to build an undeniable, open public map of India’s roads.',
+    sections: [
+      {
+        category: 'Initial Release',
+        items: [
+          {
+            title: 'Crowdsourced Road Sensing',
+            description:
+              'Real-time motion analysis detecting potholes, speed breakers, and surface roughness as citizens commute.',
+          },
+          {
+            title: 'Sovereign Anonymous Identity',
+            description:
+              'Anonymous device identity allowing immediate participation with zero surveillance.',
+          },
+          {
+            title: 'Public Evidence Map',
+            description:
+              'Interactive web map displaying scored road quality and contract evidence across Indian cities.',
+          },
+        ],
+      },
+    ],
+  },
+];
