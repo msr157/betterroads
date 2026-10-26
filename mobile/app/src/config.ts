@@ -7,8 +7,20 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://betterroads.o
 export const TRAVELDATA_ENDPOINT = `${API_URL}/api/user/mobile/traveldata`;
 export const COLLECTION_ENDPOINT = `${API_URL}/api/user/mobile/collection`;
 
-export const APP_VERSION = '1.5.1';
+export const APP_VERSION = '1.5.2';
 
 export const RELEASE_CHANNEL = process.env.EXPO_PUBLIC_RELEASE_CHANNEL === 'test' ? 'test' : 'stable';
 // Google Sign-In is now enabled on all channels (stable + test).
 export const GOOGLE_AUTH_ENABLED = true;
+
+const envWeb = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim();
+export const GOOGLE_WEB_CLIENT_ID =
+  envWeb && envWeb.length > 0
+    ? envWeb
+    : '442862883976-469oq99ltigrf6u9kk886pn0mn41715o.apps.googleusercontent.com';
+
+const envAndroid = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID?.trim();
+export const GOOGLE_ANDROID_CLIENT_ID =
+  envAndroid && envAndroid.length > 0
+    ? envAndroid
+    : '442862883976-dgnrl99otk3nseq195u0jq4kgmrja4a7.apps.googleusercontent.com';

@@ -25,3 +25,14 @@ console.log(`APK: ${apk} (${mib(size)})`);
 for (const [group, bytes] of [...groups].sort((a, b) => b[1] - a[1])) console.log(`${group.padEnd(22)} ${mib(bytes)}`);
 if (entries.some(({ name }) => /^lib\/(x86|x86_64)\//.test(name))) throw new Error('APK contains forbidden x86 libraries.');
 if (size >= 50 * 1024 * 1024) throw new Error(`APK exceeds the 50 MiB release limit: ${mib(size)}.`);
+
+// Verify Google Web Client ID is embedded into index.android.bundle
+const checkBundle = spawnSync('unzip', ['-p', apk, 'assets/index.android.bundle'], { maxBuffer: 50 * 1024 * 1024 });
+if (checkBundle.status === 0 && checkBundle.stdout) {
+  const bundleContent = checkBundle.stdout.toString('utf8');
+  const expectedClientId = '442862883976-469oq99ltigrf6u9kk886pn0mn41715o';
+  if (!bundleContent.includes(expectedClientId)) {
+    throw new Error(`CRITICAL: Google Web Client ID (${expectedClientId}) was NOT embedded in assets/index.android.bundle!`);
+  }
+  console.log(`✓ Verified: Google Web Client ID (${expectedClientId}) is properly embedded in APK bundle.`);
+}

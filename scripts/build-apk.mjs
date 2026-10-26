@@ -14,7 +14,25 @@ if (docker.status !== 0) throw new Error('Docker is required and must be running
 mkdirSync(join(app, 'release'), { recursive: true });
 const image = process.env.BETTERROADS_ANDROID_IMAGE ?? 'reactnativecommunity/react-native-android:latest';
 const channel = process.env.BETTERROADS_RELEASE_CHANNEL === 'test' ? 'test' : 'stable';
-const args = ['run', '--rm', '-e', `EXPO_PUBLIC_RELEASE_CHANNEL=${channel}`, '-e', `BETTERROADS_RELEASE_CHANNEL=${channel}`, '-v', `${app}:/proj`, '-v', `${signing}:/signing:ro`, '-v', 'betterroads-gradle-cache:/root/.gradle', '-w', '/proj', image, 'bash', '/proj/build-release.sh'];
+const rawWeb = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim();
+const rawAndroid = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID?.trim();
+const webClientId = rawWeb || '442862883976-469oq99ltigrf6u9kk886pn0mn41715o.apps.googleusercontent.com';
+const androidClientId = rawAndroid || '442862883976-dgnrl99otk3nseq195u0jq4kgmrja4a7.apps.googleusercontent.com';
+
+const envArgs = [
+  '-e', `EXPO_PUBLIC_RELEASE_CHANNEL=${channel}`,
+  '-e', `BETTERROADS_RELEASE_CHANNEL=${channel}`,
+  '-e', `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=${webClientId}`,
+  '-e', `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=${androidClientId}`,
+];
+
+for (const [k, v] of Object.entries(process.env)) {
+  if (k.startsWith('EXPO_PUBLIC_') && !['EXPO_PUBLIC_RELEASE_CHANNEL', 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID', 'EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID'].includes(k)) {
+    envArgs.push('-e', `${k}=${v}`);
+  }
+}
+
+const args = ['run', '--rm', ...envArgs, '-v', `${app}:/proj`, '-v', `${signing}:/signing:ro`, '-v', 'betterroads-gradle-cache:/root/.gradle', '-w', '/proj', image, 'bash', '/proj/build-release.sh'];
 console.log(`Building BetterRoads Android ${channel} release with ${image}`);
 const result = spawnSync('docker', args, { stdio: 'inherit' });
 if (result.status !== 0) process.exit(result.status ?? 1);

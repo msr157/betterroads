@@ -9,7 +9,7 @@ import { collectionProfileIsCurrent, controlledCollectionIsAuthorized, flushColl
 import { profileFor } from '@/collection/vehicleProfiles';
 import type { CollectionMode, VehicleType } from '@/types';
 import { getDeviceUuid } from '@/deviceId';
-import { GOOGLE_AUTH_ENABLED } from '@/config';
+import { GOOGLE_AUTH_ENABLED, GOOGLE_WEB_CLIENT_ID } from '@/config';
 import {
   enterBetterRoads,
   exchangeGoogleToken,
@@ -26,7 +26,9 @@ import { FeedbackModal } from '@/components/FeedbackModal';
 
 if (GOOGLE_AUTH_ENABLED) {
   GoogleSignin.configure({
-    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+    webClientId: GOOGLE_WEB_CLIENT_ID,
+    offlineAccess: true,
+    scopes: ['profile', 'email'],
   });
 }
 

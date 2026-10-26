@@ -9,6 +9,8 @@ export CI=1
 export NODE_ENV=production
 export GRADLE_OPTS="-Xmx3g -XX:MaxMetaspaceSize=1g"
 export NODE_OPTIONS="--max-old-space-size=4096"
+export EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID="${EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:-442862883976-469oq99ltigrf6u9kk886pn0mn41715o.apps.googleusercontent.com}"
+export EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID="${EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID:-442862883976-dgnrl99otk3nseq195u0jq4kgmrja4a7.apps.googleusercontent.com}"
 
 yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
