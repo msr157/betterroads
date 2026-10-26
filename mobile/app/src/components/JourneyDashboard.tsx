@@ -82,6 +82,7 @@ type Props = {
   onMarkRoadFeature: () => void;
   onOpenProfile: () => void;
   onOpenFeedback: () => void;
+  onFlushPending?: () => void;
 };
 
 export function JourneyDashboard({
@@ -105,6 +106,7 @@ export function JourneyDashboard({
   onMarkRoadFeature,
   onOpenProfile,
   onOpenFeedback,
+  onFlushPending,
 }: Props) {
   // Pulsing dot animation for live recording
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -411,20 +413,29 @@ export function JourneyDashboard({
             </View>
           )}
 
-          {/* Pending uploads banner */}
+          {/* Pending uploads banner — tap to retry sync */}
           {pendingCount > 0 && (
-            <View style={styles.pendingBadge}>
+            <Pressable
+              onPress={onFlushPending}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.pendingBadge,
+                pressed && { opacity: 0.75 },
+              ]}
+            >
               <Ionicons
                 name="cloud-upload-outline"
                 size={14}
-                color={theme.ink2}
+                color={theme.saffronLift}
                 style={{ marginRight: 6 }}
               />
               <Text style={styles.pendingText}>
-                {pendingCount} collection{pendingCount === 1 ? '' : 's'} queued for
-                upload
+                {pendingCount} collection{pendingCount === 1 ? '' : 's'} queued —{' '}
+                <Text style={{ color: theme.saffronLift, fontWeight: '700' }}>
+                  Tap to upload now
+                </Text>
               </Text>
-            </View>
+            </Pressable>
           )}
         </View>
 

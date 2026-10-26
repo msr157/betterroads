@@ -15,7 +15,9 @@ export type UserProfile = {
   username: string;
   name: string;
   email: string | null;
+  phone: string | null;
   googleLinked: boolean;
+  phoneLinked: boolean;
   dateOfBirth: string | null;
   age: number | null;
   gender: string | null;
@@ -165,7 +167,9 @@ export async function enterBetterRoads(): Promise<UserProfile> {
       username: `contributor_${shortCode.toLowerCase()}`,
       name: 'Contributor',
       email: null,
+      phone: null,
       googleLinked: false,
+      phoneLinked: false,
       dateOfBirth: null,
       age: null,
       gender: null,
@@ -176,6 +180,79 @@ export async function enterBetterRoads(): Promise<UserProfile> {
     await setStorageItem(TOKEN_KEY, `session_${cleanUuid}`);
     await cacheUser(fallbackUser);
     return fallbackUser;
+  }
+}
+
+export async function sendPhoneOtp(
+  phone: string,
+): Promise<{ ok: boolean; message: string; expiresInS: number; devOtp?: string }> {
+  return request<{ ok: boolean; message: string; expiresInS: number; devOtp?: string }>(
+    '/api/mobile/auth/phone/send-otp',
+    {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    },
+  );
+}
+
+export async function verifyPhoneOtp(
+  phone: string,
+  otp: string,
+): Promise<{ user: UserProfile; isNewUser: boolean }> {
+  const deviceUuid = await getDeviceUuid();
+  const result = await request<{
+    token: string;
+    user: UserProfile;
+    isNewUser?: boolean;
+  }>('/api/mobile/auth/phone/verify-otp', {
+    method: 'POST',
+    body: JSON.stringify({
+      phone,
+      otp,
+      deviceUuid,
+      platform: Platform.OS === 'ios' ? 'ios' : 'android',
+      model: Device.modelName ?? null,
+      appVersion: APP_VERSION,
+    }),
+  });
+  await setStorageItem(TOKEN_KEY, result.token);
+  await cacheUser(result.user);
+  return { user: result.user, isNewUser: Boolean(result.isNewUser) };
+}
+
+export async function linkPhoneToken(phone: string, otp: string): Promise<UserProfile> {
+  const token = await getToken();
+  if (!token) throw new Error('Not signed in.');
+  const user = (
+    await request<{ user: UserProfile }>(
+      '/api/mobile/auth/phone/link',
+      { method: 'POST', body: JSON.stringify({ phone, otp }) },
+      token,
+    )
+  ).user;
+  await cacheUser(user);
+  return user;
+}
+
+export async function checkUsernameAvailable(username: string): Promise<boolean> {
+  try {
+    const res = await request<{ ok: boolean; available: boolean }>(
+      `/api/mobile/username/check?username=${encodeURIComponent(username)}`,
+    );
+    return res.available;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchSuggestedUsernames(): Promise<string[]> {
+  try {
+    const res = await request<{ ok: boolean; suggestions: string[] }>(
+      '/api/mobile/username/generate',
+    );
+    return res.suggestions || [];
+  } catch {
+    return [];
   }
 }
 
@@ -215,7 +292,7 @@ export async function restoreUser(): Promise<UserProfile | null> {
 export async function updateProfile(
   profile: Omit<
     UserProfile,
-    'id' | 'publicId' | 'age' | 'email' | 'googleLinked'
+    'id' | 'publicId' | 'age' | 'email' | 'phone' | 'googleLinked' | 'phoneLinked'
   >,
 ): Promise<UserProfile> {
   const token = await getToken();

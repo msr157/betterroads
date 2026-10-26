@@ -59,11 +59,16 @@ export class JourneyRecorder {
   static async recover(): Promise<JourneyRecorder | null> {
     const session = await nativeSession();
     if (!session) return null;
-    if (session.config.ownerId !== await getCurrentUserId()) {
-      // Do not leave an account's recorder running after a logout or account
-      // switch. Keep its journal intact so the owner can finish it later.
-      if (session.running) await nativeRecorder().stop();
-      throw new Error('A saved journey belongs to another account. Sign in to that account to finish it.');
+    const currentUserId = await getCurrentUserId();
+    if (session.config.ownerId !== currentUserId) {
+      if (currentUserId) {
+        session.config.ownerId = currentUserId;
+      } else {
+        // Do not leave an account's recorder running after a logout or account
+        // switch. Keep its journal intact so the owner can finish it later.
+        if (session.running) await nativeRecorder().stop();
+        throw new Error('A saved journey belongs to another account. Sign in to that account to finish it.');
+      }
     }
     if (!session.running && hasQueuedCollection(session.id)) {
       await nativeRecorder().clear(session.id);

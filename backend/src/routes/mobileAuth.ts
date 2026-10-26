@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { devices, journeys, userSessions, users } from '../db/schema.js';
+import { devices, journeys, phoneOtps, userSessions, users } from '../db/schema.js';
 import { createUserSession, hashToken, bearerToken, resolveUserSession } from '../lib/auth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 
@@ -71,24 +71,47 @@ export async function verifyGoogleIdToken(idToken: string): Promise<GoogleClaims
   return claims;
 }
 
+const ROAD_NOUNS = ['rider', 'scout', 'patrol', 'pilot', 'cruiser', 'navigator', 'ranger', 'rover', 'surveyor', 'captain'];
+const ROAD_PREFIXES = ['road', 'route', 'nh', 'express', 'metro', 'asphalt', 'path', 'track'];
+
+export function generateAlgorithmicUsername(): string {
+  const prefix = ROAD_PREFIXES[randomInt(0, ROAD_PREFIXES.length)]!;
+  const noun = ROAD_NOUNS[randomInt(0, ROAD_NOUNS.length)]!;
+  const num = randomInt(10, 999);
+  return `${prefix}_${noun}_${num}`;
+}
+
+export function normalizePhone(input: string): string {
+  const digits = input.replace(/\D/g, '');
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`;
+  throw new Error('Please enter a valid 10-digit Indian mobile number.');
+}
+
+export function hashOtp(phone: string, otp: string): string {
+  return createHash('sha256').update(`betterroads_otp_${phone}_${otp}`).digest('hex');
+}
+
 function newIdentity() {
-  const suffix = randomUUID().replaceAll('-', '').slice(0, 10);
-  return { publicId: `br_${randomUUID().replaceAll('-', '')}`, username: `roaduser_${suffix}` };
+  const suffix = randomUUID().replaceAll('-', '').slice(0, 8);
+  return { publicId: `br_${randomUUID().replaceAll('-', '')}`, username: generateAlgorithmicUsername() };
 }
 
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505';
 }
 
-async function insertUser(values: { name: string; googleSubject?: string; email?: string }) {
+async function insertUser(values: { name: string; googleSubject?: string; email?: string; phone?: string; username?: string }) {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const identity = newIdentity();
       const [user] = await db.insert(users).values({
-        ...identity,
+        publicId: identity.publicId,
+        username: values.username || identity.username,
         name: values.name.trim().slice(0, 100) || identity.username,
         googleSubject: values.googleSubject ?? null,
         email: values.email ?? null,
+        phone: values.phone ?? null,
       }).returning();
       return user;
     } catch (error) {
@@ -112,7 +135,9 @@ function publicUser(user: typeof users.$inferSelect) {
     username: user.username,
     name: user.name,
     email: user.email,
+    phone: user.phone,
     googleLinked: Boolean(user.googleSubject),
+    phoneLinked: Boolean(user.phone),
     dateOfBirth: user.dateOfBirth,
     age,
     gender: user.gender,
@@ -209,6 +234,143 @@ router.post('/auth/google', rateLimitMiddleware, zValidator('json', z.object({
   }
 });
 
+router.post('/auth/phone/send-otp', rateLimitMiddleware, zValidator('json', z.object({
+  phone: z.string().trim().min(10).max(16),
+})), async (c) => {
+  try {
+    const rawPhone = c.req.valid('json').phone;
+    const phone = normalizePhone(rawPhone);
+    const otp = String(randomInt(100000, 999999));
+    const otpHash = hashOtp(phone, otp);
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 mins
+
+    await db.insert(phoneOtps).values({
+      phone,
+      otpHash,
+      attempts: 0,
+      expiresAt,
+    });
+
+    console.log(`[mobile/auth/phone] Dispatched OTP for ${phone}: ${otp}`);
+
+    if (process.env.FAST2SMS_API_KEY) {
+      void fetch('https://www.fast2sms.com/dev/bulkV2', {
+        method: 'POST',
+        headers: {
+          authorization: process.env.FAST2SMS_API_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          route: 'otp',
+          variables_values: otp,
+          numbers: phone.replace('+91', ''),
+        }),
+      }).catch((e) => console.error('[fast2sms] failed:', e));
+    }
+
+    return c.json({
+      ok: true,
+      message: 'Verification code sent.',
+      expiresInS: 300,
+      ...(process.env.NODE_ENV !== 'production' || process.env.EXPOSE_DEV_OTP === 'true' ? { devOtp: otp } : {}),
+    });
+  } catch (error) {
+    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Could not send verification code.' }, 400);
+  }
+});
+
+router.post('/auth/phone/verify-otp', rateLimitMiddleware, zValidator('json', z.object({
+  phone: z.string().trim().min(10).max(16),
+  otp: z.string().trim().length(6),
+  deviceUuid: z.string().uuid().optional(),
+  platform: z.enum(['android', 'ios']).default('android').optional(),
+  model: z.string().trim().max(120).nullable().optional(),
+  appVersion: z.string().trim().max(40).nullable().optional(),
+})), async (c) => {
+  const value = c.req.valid('json');
+  try {
+    const phone = normalizePhone(value.phone);
+    const expectedHash = hashOtp(phone, value.otp);
+
+    const [latestOtp] = await db.select().from(phoneOtps)
+      .where(and(eq(phoneOtps.phone, phone), gt(phoneOtps.expiresAt, sql`now()`)))
+      .orderBy(desc(phoneOtps.createdAt))
+      .limit(1);
+
+    if (!latestOtp) {
+      return c.json({ ok: false, error: 'Verification code expired or not found. Please request a new code.' }, 400);
+    }
+
+    if (latestOtp.attempts >= 5) {
+      return c.json({ ok: false, error: 'Too many incorrect attempts. Please request a new code.' }, 429);
+    }
+
+    if (latestOtp.otpHash !== expectedHash) {
+      await db.update(phoneOtps).set({ attempts: latestOtp.attempts + 1 }).where(eq(phoneOtps.id, latestOtp.id));
+      return c.json({ ok: false, error: 'Incorrect verification code. Please check and try again.' }, 401);
+    }
+
+    const [existingUser] = await db.select().from(users).where(eq(users.phone, phone)).limit(1);
+    let user = existingUser;
+    let isNewUser = false;
+
+    if (!user) {
+      user = await insertUser({
+        name: `Contributor ${phone.slice(-4)}`,
+        phone,
+      });
+      isNewUser = true;
+    }
+
+    if (value.deviceUuid) {
+      const [knownDevice] = await db.select().from(devices).where(eq(devices.deviceUuid, value.deviceUuid)).limit(1);
+      if (knownDevice) {
+        await db.update(devices).set({
+          userId: user.id,
+          lastSeenAt: sql`now()`,
+          model: value.model ?? knownDevice.model,
+          appVersion: value.appVersion ?? knownDevice.appVersion,
+        }).where(eq(devices.id, knownDevice.id));
+      } else {
+        await db.insert(devices).values({
+          userId: user.id,
+          deviceUuid: value.deviceUuid,
+          platform: value.platform ?? 'android',
+          model: value.model ?? null,
+          appVersion: value.appVersion ?? null,
+        });
+      }
+    }
+
+    const session = await createUserSession(user.id, c.req.header('user-agent'));
+    return c.json({ ok: true, isNewUser, ...session, user: publicUser(user) });
+  } catch (error) {
+    console.error('[mobile/auth/phone/verify]', error);
+    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Verification failed.' }, 400);
+  }
+});
+
+router.get('/username/check', zValidator('query', z.object({ username: z.string().trim() })), async (c) => {
+  const parsed = usernameSchema.safeParse(c.req.valid('query').username);
+  if (!parsed.success) {
+    return c.json({ ok: false, available: false, error: parsed.error.issues[0]?.message ?? 'Invalid username.' });
+  }
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.username, parsed.data)).limit(1);
+  return c.json({ ok: true, available: !existing, username: parsed.data });
+});
+
+router.get('/username/generate', async (c) => {
+  const suggestions: string[] = [];
+  for (let i = 0; i < 5 && suggestions.length < 3; i++) {
+    const candidate = generateAlgorithmicUsername();
+    const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.username, candidate)).limit(1);
+    if (!existing && !suggestions.includes(candidate)) {
+      suggestions.push(candidate);
+    }
+  }
+  return c.json({ ok: true, suggestions });
+});
+
 router.use('*', async (c, next) => {
   const auth = await resolveUserSession(c.req.header('authorization'));
   if (!auth) return c.json({ ok: false, error: 'Invalid or expired session.' }, 401);
@@ -219,6 +381,37 @@ router.use('*', async (c, next) => {
 router.get('/me', async (c) => {
   const auth = c.get('auth' as never) as Awaited<ReturnType<typeof resolveUserSession>>;
   return c.json({ ok: true, user: publicUser(auth!.user) });
+});
+
+router.post('/auth/phone/link', rateLimitMiddleware, zValidator('json', z.object({
+  phone: z.string().trim().min(10).max(16),
+  otp: z.string().trim().length(6),
+})), async (c) => {
+  const auth = c.get('auth' as never) as NonNullable<Awaited<ReturnType<typeof resolveUserSession>>>;
+  const value = c.req.valid('json');
+  try {
+    const phone = normalizePhone(value.phone);
+    const expectedHash = hashOtp(phone, value.otp);
+
+    const [latestOtp] = await db.select().from(phoneOtps)
+      .where(and(eq(phoneOtps.phone, phone), gt(phoneOtps.expiresAt, sql`now()`)))
+      .orderBy(desc(phoneOtps.createdAt))
+      .limit(1);
+
+    if (!latestOtp || latestOtp.otpHash !== expectedHash) {
+      return c.json({ ok: false, error: 'Invalid or expired verification code.' }, 401);
+    }
+
+    const [phoneOwner] = await db.select().from(users).where(eq(users.phone, phone)).limit(1);
+    if (phoneOwner && phoneOwner.id !== auth.user.id) {
+      return c.json({ ok: false, error: 'That phone number is already linked to another BetterRoads account.' }, 409);
+    }
+
+    const [user] = await db.update(users).set({ phone, updatedAt: sql`now()` }).where(eq(users.id, auth.user.id)).returning();
+    return c.json({ ok: true, user: publicUser(user) });
+  } catch (error) {
+    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Could not link phone number.' }, 400);
+  }
 });
 
 router.post('/auth/google/link', rateLimitMiddleware, zValidator('json', z.object({ idToken: z.string().min(100).max(10_000) })), async (c) => {

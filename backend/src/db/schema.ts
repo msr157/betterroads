@@ -20,6 +20,7 @@ export const users = pgTable(
     username: text('username').notNull(),
     googleSubject: text('google_subject'),
     email: text('email'),
+    phone: text('phone'),
     name: text('name').notNull(),
     dateOfBirth: date('date_of_birth'),
     gender: text('gender'),
@@ -34,6 +35,23 @@ export const users = pgTable(
     uniqueIndex('users_username_idx').on(t.username),
     uniqueIndex('users_google_subject_idx').on(t.googleSubject),
     uniqueIndex('users_email_idx').on(t.email),
+    uniqueIndex('users_phone_idx').on(t.phone),
+  ],
+);
+
+export const phoneOtps = pgTable(
+  'phone_otps',
+  {
+    id: serial('id').primaryKey(),
+    phone: text('phone').notNull(),
+    otpHash: text('otp_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('phone_otps_phone_idx').on(t.phone),
+    index('phone_otps_expires_at_idx').on(t.expiresAt),
   ],
 );
 

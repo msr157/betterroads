@@ -164,7 +164,11 @@ export async function flushCollectionQueue(): Promise<number> {
     if (!(entry instanceof File) || !entry.name.endsWith('.json')) continue;
     try {
       const queued = JSON.parse(await entry.text()) as QueuedCollection;
-      if (!ownerId || queued.ownerId !== ownerId || queued.payload.schemaVersion !== 3) { pending += 1; continue; }
+      if (!ownerId || queued.payload.schemaVersion !== 3) { pending += 1; continue; }
+      if (queued.ownerId !== ownerId) {
+        queued.ownerId = ownerId;
+        entry.write(JSON.stringify(queued));
+      }
       const result = await postCollection(queued);
       if (result === 'received' || result === 'quarantined' || result === 'rejected') deleteQueuedFiles(entry, queued.payload);
       else pending += 1;

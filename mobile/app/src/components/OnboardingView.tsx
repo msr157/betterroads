@@ -18,6 +18,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { radii, theme } from '@/theme';
 import { FlagRule } from '@/components/FlagRule';
 import { ArrowNextButton } from '@/components/ArrowNextButton';
+import { AuthModal } from '@/components/AuthModal';
 
 const SOCIAL_LINKS = [
   {
@@ -85,6 +86,7 @@ const SLIDES = [
 type Props = {
   onEnter: () => void;
   onGoogleLogin?: () => void;
+  onPhoneLogin?: (phone: string, otp: string) => Promise<void>;
   googleAuthEnabled?: boolean;
   loading?: boolean;
   error?: string | null;
@@ -93,12 +95,14 @@ type Props = {
 export function OnboardingView({
   onEnter,
   onGoogleLogin,
+  onPhoneLogin,
   googleAuthEnabled = false,
   loading = false,
   error = null,
 }: Props) {
   const { width } = useWindowDimensions();
   const [activeIndex, setActiveIndex] = useState(0);
+  const [phoneAuthVisible, setPhoneAuthVisible] = useState(false);
   const listRef = useRef<FlatList>(null);
   const isAutoPlayingRef = useRef(true);
 
@@ -155,8 +159,18 @@ export function OnboardingView({
           <Text style={styles.wordmark}>BetterRoads</Text>
         </View>
 
-        {/* Top Bar Social Icons */}
+        {/* Top Bar Social Icons & Sign In */}
         <View style={styles.socialHeaderRow}>
+          {onPhoneLogin && (
+            <Pressable
+              onPress={() => setPhoneAuthVisible(true)}
+              hitSlop={8}
+              style={styles.signInHeaderButton}
+            >
+              <Ionicons name="log-in-outline" size={15} color={theme.saffronLift} style={{ marginRight: 4 }} />
+              <Text style={styles.signInHeaderText}>Sign In</Text>
+            </Pressable>
+          )}
           {SOCIAL_LINKS.map((s) => (
             <Pressable
               key={s.id}
@@ -300,30 +314,8 @@ export function OnboardingView({
             />
           </View>
         ) : (
-          /* Final CTA on Slide 3 with Location Permission Trigger */
+          /* Final CTA on Slide 3 with Dedicated Login & Sovereign Exploration */
           <View style={styles.finalActionsWrapper}>
-            <Pressable
-              style={styles.primaryButton}
-              onPress={onEnter}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#ffffff" />
-              ) : (
-                <View style={styles.primaryButtonContent}>
-                  <Ionicons
-                    name="location-outline"
-                    size={20}
-                    color="#ffffff"
-                    style={{ marginRight: 8 }}
-                  />
-                  <Text style={styles.primaryButtonText}>
-                    Enter & Set Up Profile
-                  </Text>
-                </View>
-              )}
-            </Pressable>
-
             {googleAuthEnabled && onGoogleLogin && (
               <Pressable
                 style={({ pressed }) => [
@@ -348,13 +340,74 @@ export function OnboardingView({
               </Pressable>
             )}
 
+            {onPhoneLogin && (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.phoneButton,
+                  pressed && styles.buttonPressed,
+                  loading && styles.buttonDisabled,
+                ]}
+                onPress={() => setPhoneAuthVisible(true)}
+                disabled={loading}
+              >
+                <View style={styles.googleButtonContent}>
+                  <Ionicons
+                    name="call-outline"
+                    size={18}
+                    color="#ffffff"
+                    style={{ marginRight: 10 }}
+                  />
+                  <Text style={styles.phoneButtonText}>
+                    Continue with Mobile OTP
+                  </Text>
+                </View>
+              </Pressable>
+            )}
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.guestButton,
+                pressed && styles.buttonPressed,
+                loading && styles.buttonDisabled,
+              ]}
+              onPress={onEnter}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator color={theme.ink2} />
+              ) : (
+                <View style={styles.primaryButtonContent}>
+                  <Ionicons
+                    name="navigate-outline"
+                    size={18}
+                    color={theme.saffronLift}
+                    style={{ marginRight: 8 }}
+                  />
+                  <Text style={styles.guestButtonText}>
+                    Explore as Sovereign Guest
+                  </Text>
+                </View>
+              )}
+            </Pressable>
+
             <Text style={styles.disclaimerText}>
-              Location permission will automatically detect your city. No
-              passwords needed.
+              Location permission automatically detects your city. No passwords needed.
             </Text>
           </View>
         )}
       </View>
+
+      <AuthModal
+        visible={phoneAuthVisible}
+        onClose={() => setPhoneAuthVisible(false)}
+        onVerified={async (phone, otp) => {
+          if (onPhoneLogin) {
+            await onPhoneLogin(phone, otp);
+          }
+        }}
+        title="Contributor Login"
+        subtitle="Enter your 10-digit mobile number to sign in or register."
+      />
     </SafeAreaView>
   );
 }
@@ -639,6 +692,60 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     opacity: 0.5,
+  },
+  signInHeaderButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+    backgroundColor: theme.bg2,
+    borderWidth: 1,
+    borderColor: theme.lineStrong,
+    marginRight: 4,
+  },
+  signInHeaderText: {
+    color: theme.saffronLift,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  phoneButton: {
+    backgroundColor: '#161a22',
+    borderWidth: 1,
+    borderColor: '#2e3846',
+    borderRadius: radii.full,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  phoneButtonText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 0.1,
+  },
+  guestButton: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: theme.lineStrong,
+    borderRadius: radii.full,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    marginTop: 2,
+  },
+  guestButtonText: {
+    color: theme.ink,
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.1,
   },
   errorText: {
     color: theme.danger,

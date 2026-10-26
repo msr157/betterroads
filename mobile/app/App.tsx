@@ -14,6 +14,7 @@ import {
   enterBetterRoads,
   exchangeGoogleToken,
   restoreUser,
+  verifyPhoneOtp,
   type UserProfile,
 } from '@/auth';
 
@@ -133,6 +134,50 @@ export default function App() {
     })();
   }, []);
 
+  // Auto-flush pending collections on foregrounding or periodically if pending > 0
+  useEffect(() => {
+    if (!user || phase !== 'idle') return;
+
+    const tryAutoFlush = async () => {
+      const total = (await legacyPendingCount()) + pendingCollectionCount();
+      if (total === 0) {
+        setPending(0);
+        return;
+      }
+      try {
+        await flushLegacyQueue();
+        const remColl = await flushCollectionQueue();
+        const remLeg = await legacyPendingCount();
+        const rem = remColl + remLeg;
+        setPending(rem);
+        if (rem === 0 && total > 0) {
+          setMessage('Queued road evidence uploaded successfully.');
+        }
+      } catch {}
+    };
+
+    if (pending > 0) {
+      void tryAutoFlush();
+    }
+
+    const interval = pending > 0 ? setInterval(() => {
+      if (AppState.currentState === 'active' && phase === 'idle') {
+        void tryAutoFlush();
+      }
+    }, 25000) : null;
+
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && phase === 'idle') {
+        void tryAutoFlush();
+      }
+    });
+
+    return () => {
+      if (interval) clearInterval(interval);
+      subscription.remove();
+    };
+  }, [user, phase, pending]);
+
   // Poll snapshot during active journey recording
   useEffect(() => {
     if (phase !== 'recording') return;
@@ -194,6 +239,64 @@ export default function App() {
       }
     } finally {
       setAuthLoading(false);
+    }
+  }, []);
+
+  const handlePhoneLogin = useCallback(async (phone: string, otp: string) => {
+    try {
+      setAuthError(null);
+      setAuthLoading(true);
+      const detected = await detectUserLocation();
+      const { user: profile, isNewUser } = await verifyPhoneOtp(phone, otp);
+
+      if (isNewUser) {
+        let initialCity = profile.city;
+        if (detected.cityName && detected.stateCode) {
+          initialCity = `${detected.cityName}, ${detected.stateCode}`;
+        } else if (detected.stateCode) {
+          initialCity = `, ${detected.stateCode}`;
+        }
+
+        const draftProfile: UserProfile = {
+          ...profile,
+          city: initialCity || profile.city,
+        };
+
+        setUser(draftProfile);
+        setIsInitialSetup(true);
+        setEditingProfile(true);
+      } else {
+        setUser(profile);
+        setIsInitialSetup(false);
+        setEditingProfile(false);
+      }
+
+      await flushLegacyQueue();
+      await flushCollectionQueue();
+      setPending((await legacyPendingCount()) + pendingCollectionCount());
+    } catch (e: any) {
+      setAuthError(e.message || 'Mobile verification failed.');
+      throw e;
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  const handleFlushPending = useCallback(async () => {
+    setMessage('Uploading pending road evidence...');
+    try {
+      await flushLegacyQueue();
+      const remainingCollection = await flushCollectionQueue();
+      const remainingLegacy = await legacyPendingCount();
+      const totalRemaining = remainingCollection + remainingLegacy;
+      setPending(totalRemaining);
+      if (totalRemaining === 0) {
+        setMessage('All pending evidence uploaded successfully!');
+      } else {
+        setMessage(`${totalRemaining} upload(s) still queued.`);
+      }
+    } catch {
+      setMessage('Could not upload pending evidence. Check connection.');
     }
   }, []);
 
@@ -332,6 +435,7 @@ export default function App() {
       <OnboardingView
         onEnter={() => void handleEnter()}
         onGoogleLogin={() => void handleGoogleLogin()}
+        onPhoneLogin={handlePhoneLogin}
         googleAuthEnabled={GOOGLE_AUTH_ENABLED}
         loading={authLoading}
         error={authError}
@@ -396,6 +500,7 @@ export default function App() {
         message={message}
         onStartJourney={() => void startJourney()}
         onStopJourney={() => void stopJourney()}
+        onFlushPending={() => void handleFlushPending()}
         onMarkRoadFeature={() => {
           void recorderRef.current?.markRoadFeature().then((saved) => {
             if (saved) setMessage('Research marker saved. Use markers only as a passenger or research operator.');

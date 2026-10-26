@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -22,10 +22,14 @@ import { radii, theme, typography } from '@/theme';
 import { FlagRule } from '@/components/FlagRule';
 import { SearchModalPicker } from '@/components/SearchModalPicker';
 import { FeedbackModal } from '@/components/FeedbackModal';
+import { AuthModal } from '@/components/AuthModal';
 import { GOOGLE_AUTH_ENABLED } from '@/config';
 import {
+  checkUsernameAvailable,
   deleteAccount,
+  fetchSuggestedUsernames,
   linkGoogleToken,
+  linkPhoneToken,
   updateProfile,
   type UserProfile,
 } from '@/auth';
@@ -46,6 +50,24 @@ const GENDER_OPTIONS = [
   { value: 'prefer-not-to-say', label: 'Prefer not to say' },
 ] as const;
 
+function computeAgeInfo(dobStr: string | null): { age: number; bracket: string } | null {
+  if (!dobStr || !/^\d{4}-\d{2}-\d{2}$/.test(dobStr)) return null;
+  const birth = new Date(dobStr);
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+    age--;
+  }
+  if (age < 0 || isNaN(age)) return null;
+  let bracket = '< 18';
+  if (age >= 18 && age <= 24) bracket = '18–24';
+  else if (age >= 25 && age <= 34) bracket = '25–34';
+  else if (age >= 35 && age <= 49) bracket = '35–49';
+  else if (age >= 50) bracket = '50+';
+  return { age, bracket };
+}
+
 export function ProfileEditor({
   user,
   onSaved,
@@ -55,12 +77,77 @@ export function ProfileEditor({
   isInitialSetup = false,
 }: Props) {
   const [username, setUsername] = useState(user?.username || '');
+  const [usernameChecking, setUsernameChecking] = useState(false);
+  const [usernameStatus, setUsernameStatus] = useState<'available' | 'taken' | 'current' | null>(null);
+  const [suggestedUsernames, setSuggestedUsernames] = useState<string[]>([]);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [name, setName] = useState(user?.name || '');
   const [dateOfBirth, setDateOfBirth] = useState(user?.dateOfBirth ?? '');
   const [gender, setGender] = useState(user?.gender ?? '');
   const [publicLeaderboard, setPublicLeaderboard] = useState(
     user?.publicLeaderboard ?? false,
   );
+
+  // Debounced username availability checker
+  useEffect(() => {
+    const trimmed = username.trim().toLowerCase();
+    if (!trimmed || !/^[a-z][a-z0-9_]{2,23}$/.test(trimmed)) {
+      setUsernameStatus(null);
+      return;
+    }
+    if (trimmed === (user?.username || '').toLowerCase()) {
+      setUsernameStatus('current');
+      return;
+    }
+
+    setUsernameChecking(true);
+    const timer = setTimeout(async () => {
+      try {
+        const available = await checkUsernameAvailable(trimmed);
+        setUsernameStatus(available ? 'available' : 'taken');
+      } catch {
+        setUsernameStatus(null);
+      } finally {
+        setUsernameChecking(false);
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [username, user?.username]);
+
+  const loadSuggestions = async () => {
+    setLoadingSuggestions(true);
+    try {
+      const suggestions = await fetchSuggestedUsernames();
+      setSuggestedUsernames(suggestions);
+    } catch {
+      const rand = Math.floor(100 + Math.random() * 900);
+      setSuggestedUsernames([`route_pilot_${rand}`, `road_ranger_${rand + 1}`, `urban_rider_${rand + 2}`]);
+    } finally {
+      setLoadingSuggestions(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isInitialSetup || !user?.username || user.username.startsWith('roaduser_') || user.username.startsWith('contributor_')) {
+      void loadSuggestions();
+    }
+  }, []);
+
+  const handleLinkPhone = async (phone: string, otp: string) => {
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await linkPhoneToken(phone, otp);
+      onSaved(updated);
+    } catch (e: any) {
+      setError(e.message || 'Could not link mobile number.');
+      throw e;
+    } finally {
+      setSaving(false);
+    }
+  };
 
   // State & City selection
   const initialParts = (user?.city || '').split(', ');
@@ -246,17 +333,95 @@ export function ProfileEditor({
         <View style={styles.sectionCard}>
           <Text style={styles.sectionHeader}>Account Credentials</Text>
 
+          {/* Username with Availability Indicator and Shuffle Suggestions */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Username *</Text>
-            <TextInput
-              style={styles.input}
-              value={username}
-              onChangeText={setUsername}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder="e.g. rahul_m"
-              placeholderTextColor={theme.ink3}
-            />
+            <View style={styles.fieldLabelRow}>
+              <Text style={styles.fieldLabel}>Contributor Username *</Text>
+              <Pressable
+                onPress={loadSuggestions}
+                disabled={loadingSuggestions}
+                hitSlop={8}
+                style={styles.shuffleButton}
+              >
+                {loadingSuggestions ? (
+                  <ActivityIndicator size="small" color={theme.saffronLift} />
+                ) : (
+                  <>
+                    <Ionicons name="sparkles" size={13} color={theme.saffronLift} style={{ marginRight: 4 }} />
+                    <Text style={styles.shuffleButtonText}>Suggest Handles</Text>
+                  </>
+                )}
+              </Pressable>
+            </View>
+
+            <View style={styles.usernameInputWrapper}>
+              <Text style={styles.usernamePrefix}>@</Text>
+              <TextInput
+                style={[styles.input, styles.usernameInput]}
+                value={username}
+                onChangeText={setUsername}
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="e.g. route_pilot_42"
+                placeholderTextColor={theme.ink3}
+              />
+              {usernameChecking ? (
+                <View style={styles.usernameCheckIcon}>
+                  <ActivityIndicator size="small" color={theme.ink3} />
+                </View>
+              ) : usernameStatus === 'available' ? (
+                <View style={styles.usernameCheckIcon}>
+                  <Ionicons name="checkmark-circle" size={18} color={theme.green} />
+                </View>
+              ) : usernameStatus === 'taken' ? (
+                <View style={styles.usernameCheckIcon}>
+                  <Ionicons name="close-circle" size={18} color={theme.warn} />
+                </View>
+              ) : usernameStatus === 'current' ? (
+                <View style={styles.usernameCheckIcon}>
+                  <Ionicons name="checkmark-circle-outline" size={18} color={theme.saffronLift} />
+                </View>
+              ) : null}
+            </View>
+
+            {/* Username Status Sub-text */}
+            {usernameStatus === 'available' && (
+              <Text style={styles.usernameStatusAvailable}>Handle is available!</Text>
+            )}
+            {usernameStatus === 'taken' && (
+              <Text style={styles.usernameStatusTaken}>Handle already taken by another contributor.</Text>
+            )}
+            {usernameStatus === 'current' && (
+              <Text style={styles.usernameStatusCurrent}>Your current handle.</Text>
+            )}
+
+            {/* Algorithmic Suggestion Chips */}
+            {suggestedUsernames.length > 0 && (
+              <View style={styles.suggestionChipsContainer}>
+                <Text style={styles.suggestionsHeader}>Quick picks:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestionChipsScroll}>
+                  {suggestedUsernames.map((sug) => (
+                    <Pressable
+                      key={sug}
+                      onPress={() => setUsername(sug)}
+                      style={[
+                        styles.suggestionChip,
+                        username === sug && styles.suggestionChipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.suggestionChipText,
+                          username === sug && styles.suggestionChipTextActive,
+                        ]}
+                      >
+                        @{sug}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
           </View>
 
           <View style={styles.fieldGroup}>
@@ -270,12 +435,69 @@ export function ProfileEditor({
             />
           </View>
 
+          {/* Mobile Phone Number */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Mobile Number</Text>
+            <View style={[styles.input, styles.inputDisabled, styles.linkedRow]}>
+              <View style={styles.linkedTextWrapper}>
+                <Ionicons
+                  name={user?.phone ? 'call' : 'call-outline'}
+                  size={16}
+                  color={user?.phone ? theme.green : theme.ink3}
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={user?.phone ? styles.linkedInputText : styles.disabledInputText}>
+                  {user?.phone ? `+91 ${user.phone.replace('+91', '')}` : 'Not linked'}
+                </Text>
+              </View>
+              {user?.phone && (
+                <View style={styles.verifiedBadge}>
+                  <Text style={styles.verifiedBadgeText}>VERIFIED</Text>
+                </View>
+              )}
+            </View>
+            {!user?.phone && (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.linkPhoneButton,
+                  pressed && { opacity: 0.85 },
+                  saving && { opacity: 0.5 },
+                ]}
+                disabled={saving}
+                onPress={() => setPhoneModalOpen(true)}
+              >
+                <Ionicons
+                  name="call-outline"
+                  size={16}
+                  color="#ffffff"
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={styles.linkPhoneButtonText}>
+                  Link Mobile Number
+                </Text>
+              </Pressable>
+            )}
+          </View>
+
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Google Account</Text>
-            <View style={[styles.input, styles.inputDisabled]}>
-              <Text style={styles.disabledInputText}>
-                {user?.email ?? 'Not linked'}
-              </Text>
+            <View style={[styles.input, styles.inputDisabled, styles.linkedRow]}>
+              <View style={styles.linkedTextWrapper}>
+                <Ionicons
+                  name={user?.email ? 'logo-google' : 'mail-outline'}
+                  size={16}
+                  color={user?.email ? theme.saffronLift : theme.ink3}
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={user?.email ? styles.linkedInputText : styles.disabledInputText}>
+                  {user?.email ?? 'Not linked'}
+                </Text>
+              </View>
+              {user?.googleLinked && (
+                <View style={styles.verifiedBadge}>
+                  <Text style={styles.verifiedBadgeText}>LINKED</Text>
+                </View>
+              )}
             </View>
           </View>
 
@@ -326,6 +548,14 @@ export function ProfileEditor({
                 />
               </View>
             </Pressable>
+            {dateOfBirth && computeAgeInfo(dateOfBirth) && (
+              <View style={styles.ageBadgeRow}>
+                <Ionicons name="time-outline" size={14} color={theme.saffronLift} style={{ marginRight: 4 }} />
+                <Text style={styles.ageBadgeText}>
+                  {computeAgeInfo(dateOfBirth)!.age} years old ({computeAgeInfo(dateOfBirth)!.bracket} bracket)
+                </Text>
+              </View>
+            )}
             {showDatePicker && (
               <DateTimePicker
                 value={dateOfBirth ? new Date(dateOfBirth) : maxDate}
@@ -534,6 +764,14 @@ export function ProfileEditor({
           onClose={() => setFeedbackOpen(false)}
           user={user}
         />
+
+        <AuthModal
+          visible={phoneModalOpen}
+          onClose={() => setPhoneModalOpen(false)}
+          onVerified={handleLinkPhone}
+          title="Link Mobile Number"
+          subtitle="Enter your 10-digit mobile number to link to this contributor profile."
+        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -662,6 +900,161 @@ const styles = StyleSheet.create({
   fieldGroup: {
     gap: 6,
     width: '100%',
+  },
+  fieldLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    width: '100%',
+  },
+  shuffleButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.bg3,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: theme.lineStrong,
+  },
+  shuffleButtonText: {
+    color: theme.saffronLift,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  usernameInputWrapper: {
+    position: 'relative',
+    width: '100%',
+    justifyContent: 'center',
+  },
+  usernamePrefix: {
+    position: 'absolute',
+    left: 14,
+    zIndex: 1,
+    color: theme.ink3,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  usernameInput: {
+    paddingLeft: 30,
+    paddingRight: 40,
+  },
+  usernameCheckIcon: {
+    position: 'absolute',
+    right: 12,
+    top: 13,
+    zIndex: 1,
+  },
+  usernameStatusAvailable: {
+    color: theme.green,
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  usernameStatusTaken: {
+    color: theme.warn,
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  usernameStatusCurrent: {
+    color: theme.saffronLift,
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  suggestionChipsContainer: {
+    marginTop: 6,
+    gap: 4,
+  },
+  suggestionsHeader: {
+    color: theme.ink3,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  suggestionChipsScroll: {
+    flexDirection: 'row',
+    gap: 6,
+    paddingVertical: 2,
+  },
+  suggestionChip: {
+    backgroundColor: theme.bg3,
+    borderWidth: 1,
+    borderColor: theme.line,
+    borderRadius: radii.full,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  suggestionChipActive: {
+    borderColor: theme.saffronDeep,
+    backgroundColor: theme.saffronTint,
+  },
+  suggestionChipText: {
+    color: theme.ink2,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  suggestionChipTextActive: {
+    color: theme.saffronLift,
+    fontWeight: '700',
+  },
+  linkedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+  },
+  linkedTextWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  linkedInputText: {
+    color: theme.ink,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  verifiedBadge: {
+    backgroundColor: '#13281a',
+    borderWidth: 1,
+    borderColor: '#2ecc71',
+    borderRadius: radii.sm,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  verifiedBadgeText: {
+    color: '#2ecc71',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  linkPhoneButton: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#181e26',
+    borderWidth: 1,
+    borderColor: '#2d3a4d',
+    borderRadius: radii.md,
+    paddingVertical: 12,
+    marginTop: 6,
+  },
+  linkPhoneButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.1,
+  },
+  ageBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  ageBadgeText: {
+    color: theme.saffronLift,
+    fontSize: 12,
+    fontWeight: '600',
   },
   fieldLabel: {
     fontSize: 11,

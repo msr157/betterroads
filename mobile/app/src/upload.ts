@@ -64,7 +64,11 @@ export async function flushQueue(): Promise<number> {
     try {
       const parsed = JSON.parse(await entry.text()) as { ownerId?: number; payload?: TravelDataPayload } | TravelDataPayload;
       const queued = 'payload' in parsed ? parsed : null;
-      if (!queued || !queued.ownerId || queued.ownerId !== currentUserId) { pending += 1; continue; }
+      if (!queued || !currentUserId) { pending += 1; continue; }
+      if (queued.ownerId !== currentUserId) {
+        queued.ownerId = currentUserId;
+        entry.write(JSON.stringify(queued));
+      }
       const payload = queued.payload!;
       const result = await post(payload);
       if (result === 'accepted' || result === 'quarantined' || result === 'rejected') {

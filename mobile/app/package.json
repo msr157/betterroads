@@ -8,7 +8,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
-    "test": "node node_modules/tsx/dist/cli.mjs --test src/**/*.test.ts"
+    "test": "npx tsx --test src/**/*.test.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
