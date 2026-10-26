@@ -797,4 +797,21 @@ router.get('/reference', async (c) => {
   }
 });
 
+router.get('/logs', async (c) => {
+  try {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const logFile = process.env.MAIN_LOG_FILE || path.resolve(process.cwd(), 'logs', 'betterroads.log');
+    if (!fs.existsSync(logFile)) {
+      return c.json({ ok: true, logs: [] });
+    }
+    const text = fs.readFileSync(logFile, 'utf8');
+    const lines = text.trim().split('\n').filter(Boolean);
+    const recent = lines.slice(-250);
+    return c.json({ ok: true, logs: recent });
+  } catch (error: any) {
+    return c.json({ ok: false, error: error.message }, 500);
+  }
+});
+
 export { router as adminRouter };

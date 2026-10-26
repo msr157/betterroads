@@ -1,7 +1,7 @@
 process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/betterroads_test';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { verifyGoogleIdToken, verifyFirebaseIdToken, normalizePhone, hashOtp, generateAlgorithmicUsername } from './mobileAuth.js';
+import { verifyGoogleIdToken, verifyFirebaseIdToken, normalizePhone, hashOtp, hashEmailOtp, generateAlgorithmicUsername } from './mobileAuth.js';
 
 test('verifyGoogleIdToken verifies client IDs and audience', async (t) => {
   const origIds = process.env.GOOGLE_CLIENT_IDS;
@@ -40,6 +40,12 @@ test('phone normalization and OTP hashing', () => {
   const hash3 = hashOtp('+919876543210', '654321');
   assert.equal(hash1, hash2);
   assert.notEqual(hash1, hash3);
+
+  const eHash1 = hashEmailOtp('User@Example.COM', '123456');
+  const eHash2 = hashEmailOtp('user@example.com', '123456');
+  const eHash3 = hashEmailOtp('user@example.com', '654321');
+  assert.equal(eHash1, eHash2);
+  assert.notEqual(eHash1, eHash3);
 
   const username = generateAlgorithmicUsername();
   assert.match(username, /^[a-z]+_[a-z]+_\d+$/);

@@ -4,11 +4,12 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { devices, journeys, phoneOtps, userSessions, users } from '../db/schema.js';
+import { devices, journeys, phoneOtps, emailOtps, userSessions, users } from '../db/schema.js';
 import { createUserSession, hashToken, bearerToken, resolveUserSession } from '../lib/auth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { log } from '../lib/logger.js';
 import { dispatchOtpWithFailover } from '../lib/smsGateway.js';
+import { sendEmailOtp } from '../lib/mailer.js';
 
 const router = new Hono();
 const GOOGLE_ISSUERS = new Set(['accounts.google.com', 'https://accounts.google.com']);
@@ -120,6 +121,10 @@ export function hashOtp(phone: string, otp: string): string {
   return createHash('sha256').update(`betterroads_otp_${phone}_${otp}`).digest('hex');
 }
 
+export function hashEmailOtp(email: string, otp: string): string {
+  return createHash('sha256').update(`betterroads_email_otp_${email.trim().toLowerCase()}_${otp}`).digest('hex');
+}
+
 function newIdentity() {
   const suffix = randomUUID().replaceAll('-', '').slice(0, 8);
   return { publicId: `br_${randomUUID().replaceAll('-', '')}`, username: generateAlgorithmicUsername() };
@@ -164,6 +169,7 @@ function publicUser(user: typeof users.$inferSelect) {
     name: user.name,
     email: user.email,
     phone: user.phone,
+    emailLinked: Boolean(user.email),
     googleLinked: Boolean(user.googleSubject),
     phoneLinked: Boolean(user.phone),
     dateOfBirth: user.dateOfBirth,
@@ -271,92 +277,48 @@ router.post('/auth/google', rateLimitMiddleware, zValidator('json', z.object({
   }
 });
 
-router.post('/auth/firebase-phone', rateLimitMiddleware, zValidator('json', z.object({
-  idToken: z.string().min(50).max(10_000),
-  deviceUuid: z.string().uuid().optional(),
-  platform: z.enum(['android', 'ios']).default('android').optional(),
-  model: z.string().trim().max(120).nullable().optional(),
-  appVersion: z.string().trim().max(40).nullable().optional(),
-})), async (c) => {
-  const value = c.req.valid('json');
-  try {
-    const { sub, phone } = await verifyFirebaseIdToken(value.idToken);
-    let [user] = await db.select().from(users).where(eq(users.phone, phone)).limit(1);
-    let isNewUser = false;
-    if (!user) {
-      user = await insertUser({ name: `Contributor ${phone.slice(-4)}`, phone });
-      isNewUser = true;
-      log.info('FIREBASE_AUTH', `Created new contributor via Firebase Phone Auth: user_id=${user.id}, phone=${phone}, firebase_uid=${sub}`);
-    } else {
-      log.info('FIREBASE_AUTH', `Existing user authenticated via Firebase Phone Auth: user_id=${user.id}, phone=${phone}`);
-    }
-
-    if (value.deviceUuid) {
-      const [knownDevice] = await db.select().from(devices).where(eq(devices.deviceUuid, value.deviceUuid)).limit(1);
-      if (knownDevice) {
-        await db.update(devices).set({
-          userId: user.id,
-          lastSeenAt: sql`now()`,
-          model: value.model ?? knownDevice.model,
-          appVersion: value.appVersion ?? knownDevice.appVersion,
-        }).where(eq(devices.id, knownDevice.id));
-      } else {
-        await db.insert(devices).values({
-          userId: user.id,
-          deviceUuid: value.deviceUuid,
-          platform: value.platform ?? 'android',
-          model: value.model ?? null,
-          appVersion: value.appVersion ?? null,
-        });
-      }
-    }
-
-    const session = await createUserSession(user.id, c.req.header('user-agent'));
-    return c.json({ ok: true, isNewUser, ...session, user: publicUser(user) });
-  } catch (error) {
-    log.error('FIREBASE_AUTH', 'Firebase phone verification exception', error);
-    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Firebase phone authentication failed.' }, 401);
-  }
-});
-
-router.post('/auth/phone/send-otp', rateLimitMiddleware, zValidator('json', z.object({
-  phone: z.string().trim().min(10).max(16),
+router.post('/auth/email/send-otp', rateLimitMiddleware, zValidator('json', z.object({
+  email: z.string().trim().toLowerCase().email('Please enter a valid email address.'),
 })), async (c) => {
   try {
-    const rawPhone = c.req.valid('json').phone;
-    const phone = normalizePhone(rawPhone);
+    const { email } = c.req.valid('json');
     const otp = String(randomInt(100000, 999999));
-    const otpHash = hashOtp(phone, otp);
-    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 mins
+    const otpHash = hashEmailOtp(email, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
 
-    await db.insert(phoneOtps).values({
-      phone,
+    await db.insert(emailOtps).values({
+      email,
       otpHash,
       attempts: 0,
       expiresAt,
     });
 
-    log.info('OTP', `Generated verification code for ${phone} (valid for 5m). OTP: ${otp}`);
+    log.info('EMAIL_OTP', `Generated verification code for ${email} (valid for 10m).`);
+    const emailResult = await sendEmailOtp(email, otp);
 
-    const dispatchResult = await dispatchOtpWithFailover(phone, otp);
+    if (!emailResult.success) {
+      log.error('EMAIL_OTP', `Could not dispatch email to ${email}: ${emailResult.error}`);
+      return c.json({
+        ok: false,
+        error: 'Could not send verification email. Please check your email address and try again.',
+      }, 500);
+    }
 
     return c.json({
       ok: true,
-      message: 'Verification code sent.',
-      expiresInS: 300,
-      dispatched: dispatchResult.dispatched,
-      provider: dispatchResult.providerUsed ?? null,
-      ...(process.env.NODE_ENV !== 'production' || process.env.EXPOSE_DEV_OTP === 'true' || !dispatchResult.dispatched ? { devOtp: otp } : {}),
+      message: 'Verification code sent to your email. Please check your inbox and spam/junk folder.',
+      expiresInS: 600,
+      ...(process.env.NODE_ENV !== 'production' || process.env.EXPOSE_DEV_OTP === 'true' ? { devOtp: otp } : {}),
     });
   } catch (error) {
-    log.error('OTP', `Failed to send verification code`, error);
-    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Could not send verification code.' }, 400);
+    log.error('EMAIL_OTP', 'Failed to generate/send verification code', error);
+    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Could not send verification email.' }, 400);
   }
 });
 
-router.post('/auth/phone/verify-otp', rateLimitMiddleware, zValidator('json', z.object({
-  phone: z.string().trim().min(10).max(16),
-  otp: z.string().trim().length(6),
+router.post('/auth/email/verify-otp', rateLimitMiddleware, zValidator('json', z.object({
+  email: z.string().trim().toLowerCase().email('Please enter a valid email address.'),
+  otp: z.string().trim().length(6, 'Please enter the 6-digit code.'),
   deviceUuid: z.string().uuid().optional(),
   platform: z.enum(['android', 'ios']).default('android').optional(),
   model: z.string().trim().max(120).nullable().optional(),
@@ -364,44 +326,44 @@ router.post('/auth/phone/verify-otp', rateLimitMiddleware, zValidator('json', z.
 })), async (c) => {
   const value = c.req.valid('json');
   try {
-    const phone = normalizePhone(value.phone);
-    const expectedHash = hashOtp(phone, value.otp);
+    const email = value.email.trim().toLowerCase();
+    const expectedHash = hashEmailOtp(email, value.otp);
 
-    const [latestOtp] = await db.select().from(phoneOtps)
-      .where(and(eq(phoneOtps.phone, phone), gt(phoneOtps.expiresAt, sql`now()`)))
-      .orderBy(desc(phoneOtps.createdAt))
+    const [latestOtp] = await db.select().from(emailOtps)
+      .where(and(eq(emailOtps.email, email), gt(emailOtps.expiresAt, sql`now()`)))
+      .orderBy(desc(emailOtps.createdAt))
       .limit(1);
 
     if (!latestOtp) {
-      log.warn('OTP_VERIFY', `Verification rejected for ${phone}: code expired or not found`);
+      log.warn('EMAIL_OTP_VERIFY', `Verification rejected for ${email}: code expired or not found`);
       return c.json({ ok: false, error: 'Verification code expired or not found. Please request a new code.' }, 400);
     }
 
     if (latestOtp.attempts >= 5) {
-      log.warn('OTP_VERIFY', `Verification locked for ${phone}: maximum attempts exceeded (${latestOtp.attempts})`);
+      log.warn('EMAIL_OTP_VERIFY', `Verification locked for ${email}: maximum attempts exceeded (${latestOtp.attempts})`);
       return c.json({ ok: false, error: 'Too many incorrect attempts. Please request a new code.' }, 429);
     }
 
     if (latestOtp.otpHash !== expectedHash) {
       const nextAttempts = latestOtp.attempts + 1;
-      await db.update(phoneOtps).set({ attempts: nextAttempts }).where(eq(phoneOtps.id, latestOtp.id));
-      log.warn('OTP_VERIFY', `Incorrect OTP attempt ${nextAttempts}/5 for ${phone}`);
-      return c.json({ ok: false, error: 'Incorrect verification code. Please check and try again.' }, 401);
+      await db.update(emailOtps).set({ attempts: nextAttempts }).where(eq(emailOtps.id, latestOtp.id));
+      log.warn('EMAIL_OTP_VERIFY', `Incorrect OTP attempt ${nextAttempts}/5 for ${email}`);
+      return c.json({ ok: false, error: 'Incorrect verification code. Please check your spam folder and try again.' }, 401);
     }
 
-    const [existingUser] = await db.select().from(users).where(eq(users.phone, phone)).limit(1);
+    const [existingUser] = await db.select().from(users).where(eq(users.email, email)).limit(1);
     let user = existingUser;
     let isNewUser = false;
 
     if (!user) {
       user = await insertUser({
-        name: `Contributor ${phone.slice(-4)}`,
-        phone,
+        name: email.split('@')[0],
+        email,
       });
       isNewUser = true;
-      log.info('OTP_VERIFY', `Created new user via phone verification: user_id=${user.id}, phone=${phone}`);
+      log.info('EMAIL_OTP_VERIFY', `Created new user via email verification: user_id=${user.id}, email=${email}`);
     } else {
-      log.info('OTP_VERIFY', `Existing user verified via phone: user_id=${user.id}, phone=${phone}`);
+      log.info('EMAIL_OTP_VERIFY', `Existing user verified via email: user_id=${user.id}, email=${email}`);
     }
 
     if (value.deviceUuid) {
@@ -427,9 +389,22 @@ router.post('/auth/phone/verify-otp', rateLimitMiddleware, zValidator('json', z.
     const session = await createUserSession(user.id, c.req.header('user-agent'));
     return c.json({ ok: true, isNewUser, ...session, user: publicUser(user) });
   } catch (error) {
-    log.error('OTP_VERIFY', `Verification exception for phone ${value.phone}`, error);
+    log.error('EMAIL_OTP_VERIFY', `Verification exception for email ${value.email}`, error);
     return c.json({ ok: false, error: error instanceof Error ? error.message : 'Verification failed.' }, 400);
   }
+});
+
+// Legacy phone routes disabled in favor of Google Sign-In & Email OTP
+router.post('/auth/firebase-phone', async (c) => {
+  return c.json({ ok: false, error: 'Phone authentication has been discontinued. Please sign in with Google or Email.' }, 410);
+});
+
+router.post('/auth/phone/send-otp', async (c) => {
+  return c.json({ ok: false, error: 'Mobile number OTP has been replaced by Email OTP. Please enter your email.' }, 410);
+});
+
+router.post('/auth/phone/verify-otp', async (c) => {
+  return c.json({ ok: false, error: 'Mobile number OTP has been discontinued. Please sign in with Email or Google.' }, 410);
 });
 
 router.get('/username/check', zValidator('query', z.object({ username: z.string().trim() })), async (c) => {
@@ -453,6 +428,21 @@ router.get('/username/generate', async (c) => {
   return c.json({ ok: true, suggestions });
 });
 
+router.post('/telemetry', rateLimitMiddleware, zValidator('json', z.object({
+  deviceUuid: z.string().optional(),
+  event: z.string().min(1).max(100),
+  level: z.enum(['info', 'warn', 'error']).default('info'),
+  details: z.record(z.string(), z.unknown()).optional(),
+})), async (c) => {
+  const { deviceUuid, event, level, details } = c.req.valid('json');
+  const detailsStr = details ? ` | ${JSON.stringify(details)}` : '';
+  const message = `[device=${deviceUuid ?? 'unknown'}] ${event}${detailsStr}`;
+  if (level === 'error') log.error('MOBILE_TELEMETRY', message);
+  else if (level === 'warn') log.warn('MOBILE_TELEMETRY', message);
+  else log.info('MOBILE_TELEMETRY', message);
+  return c.json({ ok: true });
+});
+
 router.use('*', async (c, next) => {
   const auth = await resolveUserSession(c.req.header('authorization'));
   if (!auth) return c.json({ ok: false, error: 'Invalid or expired session.' }, 401);
@@ -465,35 +455,39 @@ router.get('/me', async (c) => {
   return c.json({ ok: true, user: publicUser(auth!.user) });
 });
 
-router.post('/auth/phone/link', rateLimitMiddleware, zValidator('json', z.object({
-  phone: z.string().trim().min(10).max(16),
-  otp: z.string().trim().length(6),
+router.post('/auth/email/link', rateLimitMiddleware, zValidator('json', z.object({
+  email: z.string().trim().toLowerCase().email('Please enter a valid email address.'),
+  otp: z.string().trim().length(6, 'Please enter the 6-digit code.'),
 })), async (c) => {
   const auth = c.get('auth' as never) as NonNullable<Awaited<ReturnType<typeof resolveUserSession>>>;
   const value = c.req.valid('json');
   try {
-    const phone = normalizePhone(value.phone);
-    const expectedHash = hashOtp(phone, value.otp);
+    const email = value.email.trim().toLowerCase();
+    const expectedHash = hashEmailOtp(email, value.otp);
 
-    const [latestOtp] = await db.select().from(phoneOtps)
-      .where(and(eq(phoneOtps.phone, phone), gt(phoneOtps.expiresAt, sql`now()`)))
-      .orderBy(desc(phoneOtps.createdAt))
+    const [latestOtp] = await db.select().from(emailOtps)
+      .where(and(eq(emailOtps.email, email), gt(emailOtps.expiresAt, sql`now()`)))
+      .orderBy(desc(emailOtps.createdAt))
       .limit(1);
 
     if (!latestOtp || latestOtp.otpHash !== expectedHash) {
-      return c.json({ ok: false, error: 'Invalid or expired verification code.' }, 401);
+      return c.json({ ok: false, error: 'Invalid or expired verification code. Please check your spam folder.' }, 401);
     }
 
-    const [phoneOwner] = await db.select().from(users).where(eq(users.phone, phone)).limit(1);
-    if (phoneOwner && phoneOwner.id !== auth.user.id) {
-      return c.json({ ok: false, error: 'That phone number is already linked to another BetterRoads account.' }, 409);
+    const [emailOwner] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+    if (emailOwner && emailOwner.id !== auth.user.id) {
+      return c.json({ ok: false, error: 'That email is already linked to another BetterRoads account.' }, 409);
     }
 
-    const [user] = await db.update(users).set({ phone, updatedAt: sql`now()` }).where(eq(users.id, auth.user.id)).returning();
+    const [user] = await db.update(users).set({ email, updatedAt: sql`now()` }).where(eq(users.id, auth.user.id)).returning();
     return c.json({ ok: true, user: publicUser(user) });
   } catch (error) {
-    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Could not link phone number.' }, 400);
+    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Could not link email.' }, 400);
   }
+});
+
+router.post('/auth/phone/link', async (c) => {
+  return c.json({ ok: false, error: 'Phone linking has been discontinued.' }, 410);
 });
 
 router.post('/auth/google/link', rateLimitMiddleware, zValidator('json', z.object({ idToken: z.string().min(100).max(10_000) })), async (c) => {

@@ -55,6 +55,22 @@ export const phoneOtps = pgTable(
   ],
 );
 
+export const emailOtps = pgTable(
+  'email_otps',
+  {
+    id: serial('id').primaryKey(),
+    email: text('email').notNull(),
+    otpHash: text('otp_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('email_otps_email_idx').on(t.email),
+    index('email_otps_expires_at_idx').on(t.expiresAt),
+  ],
+);
+
 export const userSessions = pgTable(
   'user_sessions',
   {

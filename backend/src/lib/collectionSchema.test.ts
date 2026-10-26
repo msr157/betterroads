@@ -17,6 +17,18 @@ test('rounds fractional Android GPS timestamps instead of rejecting the journey'
   if (result.success) assert.equal(result.data.locationSamples[0]!.timestamp, Math.round(fractional));
 });
 
+test('rounds fractional timing durations and sample counts without rejecting the journey', () => {
+  const payload = validCollectionPayload();
+  payload.timing.movingDurationMs = 27415.342;
+  payload.timing.stationaryDurationMs = 2584.912;
+  const result = collectionSessionV3Schema.safeParse(payload);
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.data.timing.movingDurationMs, 27415);
+    assert.equal(result.data.timing.stationaryDurationMs, 2585);
+  }
+});
+
 test('rejects cross-vehicle profile, subtype, and mount combinations', () => {
   const payload = validCollectionPayload();
   payload.collection.vehicleClass = 'BIKE';

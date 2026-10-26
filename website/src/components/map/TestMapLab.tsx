@@ -91,8 +91,7 @@ function MapCanvas({ mode = 'city', onSelect }: { mode?: 'city' | 'india'; onSel
       attributionControl: false,
       style: {
         version: 8,
-        sources: {
-          osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: '© OpenStreetMap contributors' },
+          osm: { type: 'raster', tiles: ['https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', 'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', 'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'], tileSize: 256, attribution: '© OpenStreetMap contributors, © CARTO' },
           boundary: { type: 'geojson', data: '/india-simplified.geojson' },
         },
         layers: [

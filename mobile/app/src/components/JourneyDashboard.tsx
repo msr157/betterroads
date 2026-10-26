@@ -413,14 +413,14 @@ export function JourneyDashboard({
             </View>
           )}
 
-          {/* Pending uploads banner — tap to retry sync */}
+          {/* Pending uploads status — auto-syncing in background */}
           {pendingCount > 0 && (
             <Pressable
               onPress={onFlushPending}
               hitSlop={8}
               style={({ pressed }) => [
                 styles.pendingBadge,
-                pressed && { opacity: 0.75 },
+                pressed && { opacity: 0.8 },
               ]}
             >
               <Ionicons
@@ -430,9 +430,9 @@ export function JourneyDashboard({
                 style={{ marginRight: 6 }}
               />
               <Text style={styles.pendingText}>
-                {pendingCount} collection{pendingCount === 1 ? '' : 's'} queued —{' '}
-                <Text style={{ color: theme.saffronLift, fontWeight: '700' }}>
-                  Tap to upload now
+                {pendingCount} journey{pendingCount === 1 ? '' : 's'} queued ·{' '}
+                <Text style={{ color: theme.saffronLift, fontWeight: '600' }}>
+                  Auto-syncing in background
                 </Text>
               </Text>
             </Pressable>

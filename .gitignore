@@ -16,3 +16,4 @@ coverage/
 .impeccable/
 .playwright-cli/
 output/
+release-artifacts/

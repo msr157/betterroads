@@ -3,6 +3,15 @@ import { SERVER_VEHICLE_PROFILES, VEHICLE_CLASSES } from './vehicleProfiles.js';
 
 // Android's recorder writes elapsed-nanos as a fractional millisecond. The
 // installed app sends those values; rounding here is what lets that upload in.
+const integer = (min?: number, max?: number) => {
+  let schema = z.number().int();
+  if (min !== undefined) schema = schema.min(min);
+  if (max !== undefined) schema = schema.max(max);
+  return z.preprocess(
+    (value) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : value),
+    schema,
+  );
+};
 const epochMs = z.preprocess(
   (value) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : value),
   z.number().int().min(1_577_836_800_000).refine(
@@ -31,7 +40,7 @@ export const locationPointSchema = z.object({
 const distributionSchema = z.object({
   min: finite, max: finite, mean: finite, standardDeviation: finite.min(0), rms: finite.min(0),
   peakToPeak: finite.min(0), median: finite, mad: finite.min(0), p05: finite, p25: finite, p75: finite,
-  p95: finite, crestFactor: finite.min(0), zeroCrossings: z.number().int().min(0),
+  p95: finite, crestFactor: finite.min(0), zeroCrossings: integer(0),
 }).strict();
 
 export const featureVectorV1Schema = z.object({
@@ -45,13 +54,13 @@ export const featureVectorV1Schema = z.object({
     dominantFrequencyHz: finite.min(0).max(25), spectralEntropy: finite.min(0).max(1),
   }).strict(),
   context: z.object({
-    durationMs: z.number().int().min(100).max(10_000),
+    durationMs: integer(100, 10_000),
     speedKmh: finite.min(0).max(400).optional(),
     headingChangeDeg: finite.min(-360).max(360).optional(),
     movementState: z.literal('moving'),
     mountStableRatio: finite.min(0).max(1),
-    accelerometerSampleCount: z.number().int().min(0).max(1_000),
-    gyroscopeSampleCount: z.number().int().min(0).max(1_000),
+    accelerometerSampleCount: integer(0, 1_000),
+    gyroscopeSampleCount: integer(0, 1_000),
     accelerometerMissingRatio: finite.min(0).max(1),
     gyroscopeMissingRatio: finite.min(0).max(1),
   }).strict(),
@@ -124,8 +133,8 @@ export const collectionSessionV3Schema = z.object({
   }).strict(),
   timing: z.object({
     startedAt: epochMs, endedAt: epochMs,
-    movingDurationMs: z.number().int().min(0).max(172_800_000),
-    stationaryDurationMs: z.number().int().min(0).max(172_800_000),
+    movingDurationMs: integer(0, 172_800_000),
+    stationaryDurationMs: integer(0, 172_800_000),
     sensorEpochOffsetMs: finite,
     estimatedClockDriftPpm: finite.min(-1_000_000).max(1_000_000),
   }).strict(),

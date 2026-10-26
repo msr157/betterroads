@@ -16,6 +16,7 @@ export type UserProfile = {
   name: string;
   email: string | null;
   phone: string | null;
+  emailLinked?: boolean;
   googleLinked: boolean;
   phoneLinked: boolean;
   dateOfBirth: string | null;
@@ -183,20 +184,20 @@ export async function enterBetterRoads(): Promise<UserProfile> {
   }
 }
 
-export async function sendPhoneOtp(
-  phone: string,
+export async function sendEmailOtp(
+  email: string,
 ): Promise<{ ok: boolean; message: string; expiresInS: number; devOtp?: string }> {
   return request<{ ok: boolean; message: string; expiresInS: number; devOtp?: string }>(
-    '/api/mobile/auth/phone/send-otp',
+    '/api/mobile/auth/email/send-otp',
     {
       method: 'POST',
-      body: JSON.stringify({ phone }),
+      body: JSON.stringify({ email: email.trim().toLowerCase() }),
     },
   );
 }
 
-export async function verifyPhoneOtp(
-  phone: string,
+export async function verifyEmailOtp(
+  email: string,
   otp: string,
 ): Promise<{ user: UserProfile; isNewUser: boolean }> {
   const deviceUuid = await getDeviceUuid();
@@ -204,11 +205,11 @@ export async function verifyPhoneOtp(
     token: string;
     user: UserProfile;
     isNewUser?: boolean;
-  }>('/api/mobile/auth/phone/verify-otp', {
+  }>('/api/mobile/auth/email/verify-otp', {
     method: 'POST',
     body: JSON.stringify({
-      phone,
-      otp,
+      email: email.trim().toLowerCase(),
+      otp: otp.trim(),
       deviceUuid,
       platform: Platform.OS === 'ios' ? 'ios' : 'android',
       model: Device.modelName ?? null,
@@ -220,13 +221,13 @@ export async function verifyPhoneOtp(
   return { user: result.user, isNewUser: Boolean(result.isNewUser) };
 }
 
-export async function linkPhoneToken(phone: string, otp: string): Promise<UserProfile> {
+export async function linkEmailToken(email: string, otp: string): Promise<UserProfile> {
   const token = await getToken();
   if (!token) throw new Error('Not signed in.');
   const user = (
     await request<{ user: UserProfile }>(
-      '/api/mobile/auth/phone/link',
-      { method: 'POST', body: JSON.stringify({ phone, otp }) },
+      '/api/mobile/auth/email/link',
+      { method: 'POST', body: JSON.stringify({ email: email.trim().toLowerCase(), otp: otp.trim() }) },
       token,
     )
   ).user;

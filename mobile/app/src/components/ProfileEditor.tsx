@@ -29,7 +29,7 @@ import {
   deleteAccount,
   fetchSuggestedUsernames,
   linkGoogleToken,
-  linkPhoneToken,
+  linkEmailToken,
   updateProfile,
   type UserProfile,
 } from '@/auth';
@@ -81,7 +81,7 @@ export function ProfileEditor({
   const [usernameStatus, setUsernameStatus] = useState<'available' | 'taken' | 'current' | null>(null);
   const [suggestedUsernames, setSuggestedUsernames] = useState<string[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
-  const [phoneModalOpen, setPhoneModalOpen] = useState(false);
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [name, setName] = useState(user?.name || '');
   const [dateOfBirth, setDateOfBirth] = useState(user?.dateOfBirth ?? '');
   const [gender, setGender] = useState(user?.gender ?? '');
@@ -135,14 +135,14 @@ export function ProfileEditor({
     }
   }, []);
 
-  const handleLinkPhone = async (phone: string, otp: string) => {
+  const handleLinkEmail = async (email: string, otp: string) => {
     setSaving(true);
     setError(null);
     try {
-      const updated = await linkPhoneToken(phone, otp);
+      const updated = await linkEmailToken(email, otp);
       onSaved(updated);
     } catch (e: any) {
-      setError(e.message || 'Could not link mobile number.');
+      setError(e.message || 'Could not link email address.');
       throw e;
     } finally {
       setSaving(false);
@@ -435,28 +435,28 @@ export function ProfileEditor({
             />
           </View>
 
-          {/* Mobile Phone Number */}
+          {/* Email Address */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Mobile Number</Text>
+            <Text style={styles.fieldLabel}>Email Address</Text>
             <View style={[styles.input, styles.inputDisabled, styles.linkedRow]}>
               <View style={styles.linkedTextWrapper}>
                 <Ionicons
-                  name={user?.phone ? 'call' : 'call-outline'}
+                  name={user?.email ? 'mail' : 'mail-outline'}
                   size={16}
-                  color={user?.phone ? theme.green : theme.ink3}
+                  color={user?.email ? theme.green : theme.ink3}
                   style={{ marginRight: 8 }}
                 />
-                <Text style={user?.phone ? styles.linkedInputText : styles.disabledInputText}>
-                  {user?.phone ? `+91 ${user.phone.replace('+91', '')}` : 'Not linked'}
+                <Text style={user?.email ? styles.linkedInputText : styles.disabledInputText}>
+                  {user?.email || 'Not linked'}
                 </Text>
               </View>
-              {user?.phone && (
+              {user?.email && (
                 <View style={styles.verifiedBadge}>
                   <Text style={styles.verifiedBadgeText}>VERIFIED</Text>
                 </View>
               )}
             </View>
-            {!user?.phone && (
+            {!user?.email && (
               <Pressable
                 style={({ pressed }) => [
                   styles.linkPhoneButton,
@@ -464,16 +464,16 @@ export function ProfileEditor({
                   saving && { opacity: 0.5 },
                 ]}
                 disabled={saving}
-                onPress={() => setPhoneModalOpen(true)}
+                onPress={() => setEmailModalOpen(true)}
               >
                 <Ionicons
-                  name="call-outline"
+                  name="mail-outline"
                   size={16}
                   color="#ffffff"
                   style={{ marginRight: 8 }}
                 />
                 <Text style={styles.linkPhoneButtonText}>
-                  Link Mobile Number
+                  Link Email Address
                 </Text>
               </Pressable>
             )}
@@ -766,11 +766,11 @@ export function ProfileEditor({
         />
 
         <AuthModal
-          visible={phoneModalOpen}
-          onClose={() => setPhoneModalOpen(false)}
-          onVerified={handleLinkPhone}
-          title="Link Mobile Number"
-          subtitle="Enter your 10-digit mobile number to link to this contributor profile."
+          visible={emailModalOpen}
+          onClose={() => setEmailModalOpen(false)}
+          onVerified={handleLinkEmail}
+          title="Link Email Address"
+          subtitle="Enter your email to receive a 6-digit verification code."
         />
       </ScrollView>
     </SafeAreaView>

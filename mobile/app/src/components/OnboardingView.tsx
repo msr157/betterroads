@@ -86,7 +86,7 @@ const SLIDES = [
 type Props = {
   onEnter: () => void;
   onGoogleLogin?: () => void;
-  onPhoneLogin?: (phone: string, otp: string) => Promise<void>;
+  onEmailLogin?: (email: string, otp: string) => Promise<void>;
   googleAuthEnabled?: boolean;
   loading?: boolean;
   error?: string | null;
@@ -95,14 +95,14 @@ type Props = {
 export function OnboardingView({
   onEnter,
   onGoogleLogin,
-  onPhoneLogin,
+  onEmailLogin,
   googleAuthEnabled = false,
   loading = false,
   error = null,
 }: Props) {
   const { width } = useWindowDimensions();
   const [activeIndex, setActiveIndex] = useState(0);
-  const [phoneAuthVisible, setPhoneAuthVisible] = useState(false);
+  const [emailAuthVisible, setEmailAuthVisible] = useState(false);
   const listRef = useRef<FlatList>(null);
   const isAutoPlayingRef = useRef(true);
 
@@ -161,13 +161,13 @@ export function OnboardingView({
 
         {/* Top Bar Social Icons & Sign In */}
         <View style={styles.socialHeaderRow}>
-          {onPhoneLogin && (
+          {onEmailLogin && (
             <Pressable
-              onPress={() => setPhoneAuthVisible(true)}
+              onPress={() => setEmailAuthVisible(true)}
               hitSlop={8}
               style={styles.signInHeaderButton}
             >
-              <Ionicons name="log-in-outline" size={15} color={theme.saffronLift} style={{ marginRight: 4 }} />
+              <Ionicons name="mail-outline" size={15} color={theme.saffronLift} style={{ marginRight: 4 }} />
               <Text style={styles.signInHeaderText}>Sign In</Text>
             </Pressable>
           )}
@@ -340,25 +340,25 @@ export function OnboardingView({
               </Pressable>
             )}
 
-            {onPhoneLogin && (
+            {onEmailLogin && (
               <Pressable
                 style={({ pressed }) => [
                   styles.phoneButton,
                   pressed && styles.buttonPressed,
                   loading && styles.buttonDisabled,
                 ]}
-                onPress={() => setPhoneAuthVisible(true)}
+                onPress={() => setEmailAuthVisible(true)}
                 disabled={loading}
               >
                 <View style={styles.googleButtonContent}>
                   <Ionicons
-                    name="call-outline"
+                    name="mail-outline"
                     size={18}
                     color="#ffffff"
                     style={{ marginRight: 10 }}
                   />
                   <Text style={styles.phoneButtonText}>
-                    Continue with Mobile OTP
+                    Continue with Email OTP
                   </Text>
                 </View>
               </Pressable>
@@ -398,15 +398,15 @@ export function OnboardingView({
       </View>
 
       <AuthModal
-        visible={phoneAuthVisible}
-        onClose={() => setPhoneAuthVisible(false)}
-        onVerified={async (phone, otp) => {
-          if (onPhoneLogin) {
-            await onPhoneLogin(phone, otp);
+        visible={emailAuthVisible}
+        onClose={() => setEmailAuthVisible(false)}
+        onVerified={async (email, otp) => {
+          if (onEmailLogin) {
+            await onEmailLogin(email, otp);
           }
         }}
-        title="Contributor Login"
-        subtitle="Enter your 10-digit mobile number to sign in or register."
+        title="Contributor Sign In"
+        subtitle="Enter your email to receive a 6-digit verification code."
       />
     </SafeAreaView>
   );

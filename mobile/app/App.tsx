@@ -14,7 +14,7 @@ import {
   enterBetterRoads,
   exchangeGoogleToken,
   restoreUser,
-  verifyPhoneOtp,
+  verifyEmailOtp,
   type UserProfile,
 } from '@/auth';
 
@@ -242,12 +242,12 @@ export default function App() {
     }
   }, []);
 
-  const handlePhoneLogin = useCallback(async (phone: string, otp: string) => {
+  const handleEmailLogin = useCallback(async (email: string, otp: string) => {
     try {
       setAuthError(null);
       setAuthLoading(true);
       const detected = await detectUserLocation();
-      const { user: profile, isNewUser } = await verifyPhoneOtp(phone, otp);
+      const { user: profile, isNewUser } = await verifyEmailOtp(email, otp);
 
       if (isNewUser) {
         let initialCity = profile.city;
@@ -275,7 +275,7 @@ export default function App() {
       await flushCollectionQueue();
       setPending((await legacyPendingCount()) + pendingCollectionCount());
     } catch (e: any) {
-      setAuthError(e.message || 'Mobile verification failed.');
+      setAuthError(e.message || 'Email verification failed.');
       throw e;
     } finally {
       setAuthLoading(false);
@@ -413,8 +413,21 @@ export default function App() {
         );
       } else {
         setMessage(
-          'Offline — journey saved to queue and will upload automatically.',
+          'Journey saved on device — auto-uploading in background.',
         );
+        // Automatically attempt background flush immediately
+        setTimeout(() => {
+          void (async () => {
+            try {
+              await flushLegacyQueue();
+              const remColl = await flushCollectionQueue();
+              const remLeg = await legacyPendingCount();
+              const rem = remColl + remLeg;
+              setPending(rem);
+              if (rem === 0) setMessage('Queued road evidence uploaded successfully.');
+            } catch {}
+          })();
+        }, 1000);
       }
 
       setPhase('idle');
@@ -435,7 +448,7 @@ export default function App() {
       <OnboardingView
         onEnter={() => void handleEnter()}
         onGoogleLogin={() => void handleGoogleLogin()}
-        onPhoneLogin={handlePhoneLogin}
+        onEmailLogin={handleEmailLogin}
         googleAuthEnabled={GOOGLE_AUTH_ENABLED}
         loading={authLoading}
         error={authError}
