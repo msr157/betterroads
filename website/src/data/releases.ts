@@ -18,10 +18,37 @@ export type ReleaseItem = {
 
 export const RELEASES: ReleaseItem[] = [
   {
+    version: '1.5.4',
+    tag: 'v1.5.4',
+    date: '26 October 2026',
+    isLatest: true,
+    title: 'Continuous Fixed-Mount Vibration Calibration & Integer GPS Precision',
+    summary:
+      'Refines the mobile sensor engine with continuous orientation calibration resilient to heavy vehicular vibration (auto-rickshaws, two-wheelers) and ensures integer-millisecond GPS timestamp precision matching ingestion requirements.',
+    apkUrl: '/downloads/BetterRoads.apk',
+    apkSize: '39.5 MB',
+    sections: [
+      {
+        category: 'Sensor Engine & Ingestion Reliability',
+        items: [
+          {
+            title: 'Continuous Fixed-Mount Calibration',
+            description:
+              'Fixed mounts now remain calibrated even under sustained heavy vehicle engine vibration, preventing the collection screen from remaining locked in "Calibrating".',
+          },
+          {
+            title: 'Integer GPS Timestamp Writer',
+            description:
+              'Elapsed millisecond timestamps in sensor arrays are written as whole milliseconds to match backend schema validation and prevent rejected upload cycles.',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '1.5.3',
     tag: 'v1.5.3',
     date: '26 October 2026',
-    isLatest: true,
     title: 'Mobile Phone OTP, Algorithmic Usernames & Queue Auto-Sync',
     summary:
       'A major update introducing seamless Indian mobile number (+91) OTP authentication, sovereign road-themed algorithmic usernames, cross-account linking, edge ingestion capacity expansion to 50MB, and complete resolution of offline collection queue lockouts.',

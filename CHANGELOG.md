@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## [1.5.4] - 2026-10-26
+
+### Mobile & Sensing
+- Fixed-mount continuous calibration: Prevents orientation drift and eliminates persistent "Calibrating" state under heavy vehicle vibration (e.g. auto-rickshaws, two-wheelers).
+- Whole-millisecond GPS timestamp precision: Mobile sensor pipeline writes integer-rounded elapsed millisecond timestamps matching ingestion schema expectations.
+
+### Backend & Ingestion
+- Fractional GPS timestamp normalization: API gracefully rounds fractional timestamps in legacy and incoming mobile client payloads to prevent upload validation rejections.
+- Multi-vendor SMS failover: Automated cascaded dispatch across 2Factor and Fast2SMS gateways with persistent audit logging.
+
+## [1.5.3] - 2026-10-26
 
 ### Identity and mobile
 
