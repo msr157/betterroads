@@ -123,21 +123,63 @@ body {
     color: transparent;
   }
 
-  /* Marigold, gold, and vermillion — the Dussehra hairline */
-  .festival-rule {
+  /* Diwali & festive lighting rules */
+  .festival-rule,
+  .diwali-rule {
     background-image: linear-gradient(
       to right,
-      #c83b2a 0 22%,
-      #e8b923 22% 56%,
-      #e0611c 56% 100%
+      #b83b1e 0%,
+      #ff9f1c 25%,
+      #ffd166 50%,
+      #e0611c 75%,
+      #b83b1e 100%
     );
   }
 
+  .diwali-glow,
   .dussehra-glow {
     background:
-      radial-gradient(ellipse 58% 42% at 50% 8%, rgba(232, 185, 35, 0.34), transparent 68%),
-      radial-gradient(ellipse 32% 28% at 8% 92%, rgba(200, 59, 42, 0.12), transparent 72%),
-      radial-gradient(ellipse 28% 24% at 94% 78%, rgba(224, 97, 28, 0.14), transparent 70%);
+      radial-gradient(ellipse 65% 48% at 50% 5%, rgba(255, 193, 7, 0.28), transparent 70%),
+      radial-gradient(ellipse 40% 32% at 5% 90%, rgba(224, 97, 28, 0.16), transparent 72%),
+      radial-gradient(ellipse 35% 28% at 95% 80%, rgba(255, 153, 0, 0.18), transparent 70%),
+      radial-gradient(circle at 50% 50%, rgba(255, 235, 160, 0.08), transparent 60%);
+  }
+
+  .text-diwali-gold {
+    background-image: linear-gradient(
+      135deg,
+      #d97706 0%,
+      #f59e0b 25%,
+      #fbbf24 50%,
+      #f59e0b 75%,
+      #b45309 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  @keyframes flameFlicker {
+    0%, 100% {
+      transform: scale(1) rotate(0deg);
+      opacity: 0.95;
+    }
+    25% {
+      transform: scale(1.06, 0.96) rotate(-1.5deg);
+      opacity: 1;
+    }
+    50% {
+      transform: scale(0.96, 1.05) rotate(1deg);
+      opacity: 0.9;
+    }
+    75% {
+      transform: scale(1.04, 0.98) rotate(-0.5deg);
+      opacity: 0.98;
+    }
+  }
+
+  .diwali-flame-flicker {
+    animation: flameFlicker 1.8s ease-in-out infinite;
   }
 
   /* Thin three-stripe flag rule — the single recurring tricolor motif */
@@ -239,15 +281,16 @@ body {
 
 /* Respect users who prefer less motion */
 @media (prefers-reduced-motion: no-preference) {
-  .dussehra-glow {
-    animation: dussehra-breathe 9s ease-in-out infinite;
+  .dussehra-glow,
+  .diwali-glow {
+    animation: diwali-breathe 8s ease-in-out infinite;
   }
 }
 
-@keyframes dussehra-breathe {
+@keyframes diwali-breathe {
   0%,
   100% {
-    opacity: 0.72;
+    opacity: 0.75;
   }
   50% {
     opacity: 1;

@@ -8,7 +8,8 @@ import { useWaitlist } from "@/components/providers/WaitlistProvider";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SITE, SOCIALS, LEGAL, LAUNCH_DATE_ISO } from "@/lib/constants";
 import Confetti from "@/components/ui/Confetti";
-
+import DiwaliCanvas from "@/components/festive/DiwaliCanvas";
+import DiwaliLightingWidget from "@/components/festive/DiwaliLightingWidget";
 
 const container: Variants = {
   hidden: {},
@@ -43,14 +44,17 @@ export default function Hero() {
 
   return (
     <section className="relative flex min-h-viewport flex-col overflow-hidden bg-[#fffaf3] px-6 pb-8 pt-7 sm:px-10">
-      <div aria-hidden className="dussehra-glow pointer-events-none absolute inset-0" />
+      {/* High-performance Three.js WebGL golden ember & sparkler engine */}
+      <DiwaliCanvas interactive={true} />
+      <div aria-hidden className="diwali-glow pointer-events-none absolute inset-0" />
+
       <motion.div
-        className="mx-auto flex w-full max-w-6xl flex-1 flex-col"
+        className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col"
         variants={container}
         initial={reduced ? false : "hidden"}
         animate="show"
       >
-        {/* ── Masthead: wordmark · launch eyebrow · socials ─────────────── */}
+        {/* ── Masthead: wordmark · festive eyebrow · socials ─────────────── */}
         <motion.header
           variants={fade}
           className="flex items-center gap-4 border-b border-line pb-5"
@@ -60,8 +64,9 @@ export default function Hero() {
             <span className="text-saffron">.</span>
           </a>
 
-          <span className="eyebrow ml-auto hidden sm:inline">
-            {SITE.launchLabel}
+          <span className="eyebrow ml-auto hidden items-center gap-2 rounded-full border border-amber-400/40 bg-amber-500/10 px-3.5 py-1 text-xs font-semibold text-amber-900 shadow-xs backdrop-blur sm:inline-flex">
+            <span className="inline-block h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+            दीपावली महोत्सव · Festival of Lights
           </span>
 
           <div className="flex items-center gap-3 sm:ml-6 sm:pl-6 sm:border-l sm:border-line">
@@ -90,13 +95,7 @@ export default function Hero() {
             {SITE.taglineHindi}
           </motion.p>
 
-          {/* the statement — one monumental line. Breaks OUT of the max-w-6xl
-              column to span nearly the full viewport, so the words stretch wide
-              across the screen. Sized in container units (cqi) against that
-              viewport-wide box, so it always fills the width on one line at any
-              laptop size / aspect ratio and can never run off-screen. Wraps to
-              two lines only on phones. Uses the macOS-native display stack
-              (San Francisco) per the requested look. */}
+          {/* the statement — one monumental line */}
           <div
             className="w-screen px-4 text-center sm:px-8"
             style={{ containerType: 'inline-size' }}
@@ -123,9 +122,9 @@ export default function Hero() {
           <LaunchContent openWaitlist={open} setVideoOpen={setVideoOpen} />
         </div>
 
-        {/* ── Footer hairline — the single recurring tricolor motif ────── */}
+        {/* ── Footer hairline — festive Diwali gradient motif ────── */}
         <motion.footer variants={fade} className="mt-auto">
-          <div className="festival-rule h-px w-full opacity-80" />
+          <div className="diwali-rule h-0.5 w-full opacity-90" />
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
             <span className="eyebrow">A citizen movement for India&apos;s roads</span>
             <div className="flex items-center gap-5">
@@ -149,16 +148,6 @@ export default function Hero() {
   );
 }
 
-function Diya() {
-  return (
-    <svg viewBox="0 0 36 40" className="h-10 w-9" aria-hidden>
-      <path d="M18 3c1.2 3.2.4 5.4-1.2 7.2 2.8-.2 5.2 1.2 5.2 4.1 0 2.2-1.6 3.6-4 3.6s-4-1.4-4-3.6c0-2.9 2.4-4.3 5.2-4.1C16.4 8.4 15.6 6.2 18 3z" fill="#e8b923" />
-      <path d="M7 24c0-4.2 4.8-7 11-7s11 2.8 11 7c0 1.2-2.2 2-5.2 2.4 1.6 1.6 2.2 3.2 2.2 4.4 0 2.6-3.4 4.2-8 4.2s-8-1.6-8-4.2c0-1.2.6-2.8 2.2-4.4C9.2 26 7 25.2 7 24z" fill="#c83b2a" />
-      <path d="M12 31.2c1.6 1.2 3.6 1.8 6 1.8s4.4-.6 6-1.8c-1.2 2.4-3.4 3.6-6 3.6s-4.8-1.2-6-3.6z" fill="#e8b923" />
-    </svg>
-  );
-}
-
 function LaunchContent({ openWaitlist, setVideoOpen }: { openWaitlist: () => void; setVideoOpen: (v: boolean) => void }) {
   const [isLaunched, setIsLaunched] = useState(() => Date.now() >= new Date(LAUNCH_DATE_ISO).getTime());
 
@@ -172,41 +161,27 @@ function LaunchContent({ openWaitlist, setVideoOpen }: { openWaitlist: () => voi
 
   if (isLaunched) {
     return (
-      <motion.div variants={fade} className="mt-12 flex w-full flex-col items-center">
+      <motion.div variants={fade} className="mt-8 flex w-full flex-col items-center">
         <Confetti trigger={1} />
-        <div className="mb-4 flex items-center gap-2" aria-hidden>
-          {Array.from({ length: 9 }).map((_, i) => (
-            <span
-              key={i}
-              className="h-2.5 w-2.5 rounded-full"
-              style={{ background: i % 2 === 0 ? '#e8b923' : '#c83b2a' }}
-            />
-          ))}
-        </div>
-        <div className="flex items-center gap-4">
-          <Diya />
-          <p className="font-display text-[clamp(1.5rem,4vw,2.5rem)] font-bold text-ink">
-            Happy Dussehra
-          </p>
-          <Diya />
-        </div>
-        <p className="mt-4 max-w-lg text-center font-medium text-ink-2">
-          The citizen map is live. Mount your phone, take a journey, and leave a public record of the road.
-        </p>
-        <div className="mt-8 flex flex-col items-center gap-6 sm:flex-row sm:gap-8">
+
+        {/* Primary Action Buttons — clear, immediate, uncluttered */}
+        <div className="flex flex-col items-center gap-5 sm:flex-row sm:gap-7">
           <a
             href="/app"
-            className="rounded-full bg-saffron px-11 py-4.5 font-display text-lg font-semibold text-paper shadow-[0_18px_44px_-14px_rgba(224,97,28,0.7)] transition-colors hover:bg-ink"
+            className="rounded-full bg-saffron px-10 py-4 font-display text-base sm:text-lg font-semibold text-paper shadow-[0_16px_36px_-12px_rgba(224,97,28,0.65)] transition-all hover:bg-ink hover:shadow-xl"
           >
             Download the App
           </a>
           <a
             href="/map"
-            className="font-medium text-ink-2 transition-colors hover:text-ink"
+            className="font-medium text-ink-2 transition-colors hover:text-ink text-sm sm:text-base"
           >
             Explore the public map →
           </a>
         </div>
+
+        {/* Unified Symmetrical Diwali Celebration Dock */}
+        <DiwaliLightingWidget />
       </motion.div>
     );
   }

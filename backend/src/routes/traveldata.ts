@@ -19,6 +19,7 @@ import { distanceMetres, recoveredEventAccuracy } from '../lib/potholeHotspots.j
 import { isInIndia } from '../lib/india.js';
 import { resolveUserSession } from '../lib/auth.js';
 import { evaluateJourneyQuality } from '../lib/journeyQuality.js';
+import { log } from '../lib/logger.js';
 
 /**
  * POST /user/mobile/traveldata — the mobile app's single end-of-journey
@@ -164,7 +165,10 @@ router.post(
     const { device, journey } = payload;
     const userId = c.get('userId' as never) as number;
 
+    log.info('JOURNEY', `Upload received: journeyId=${journey.id}, userId=${userId}, device=${device.uuid}, vehicle=${journey.vehicleType}, distance=${Math.round(journey.distanceM)}m, segments=${payload.segments.length}, events=${payload.events.length}`);
+
     if (journey.endedAt < journey.startedAt) {
+      log.warn('JOURNEY_REJECT', `Journey ${journey.id} ends before it starts: startedAt=${journey.startedAt}, endedAt=${journey.endedAt}`);
       return c.json({ ok: false, error: 'Journey ends before it starts.' }, 400);
     }
 
@@ -174,6 +178,7 @@ router.post(
       !isInIndia(journey.startLat, journey.startLon) &&
       !isInIndia(journey.endLat, journey.endLon)
     ) {
+      log.warn('JOURNEY_REJECT', `Journey ${journey.id} does not touch India: start=(${journey.startLat}, ${journey.startLon}), end=(${journey.endLat}, ${journey.endLon})`);
       return c.json({ ok: false, error: 'BetterRoads only covers roads in India.' }, 400);
     }
 
@@ -186,14 +191,18 @@ router.post(
         .limit(1);
       if (existing.length > 0) {
         if (existing[0].userId !== userId) {
+          log.warn('JOURNEY_CONFLICT', `Journey ${journey.id} belongs to user ${existing[0].userId}, incoming userId ${userId}`);
           return c.json({ ok: false, error: 'Journey ID belongs to another account.' }, 409);
         }
         if (existing[0].qualityStatus === 'QUARANTINED') {
+          log.info('JOURNEY_DUPLICATE', `Journey ${journey.id} already exists (QUARANTINED)`);
           return c.json({ ok: true, status: 'quarantined', duplicate: true, journeyId: journey.id, quarantineReasons: existing[0].qualityReasons });
         }
         if (!existing[0].acceptedAt) {
+          log.warn('JOURNEY_INCOMPLETE', `Previous ingestion of journey ${journey.id} did not complete`);
           return c.json({ ok: false, error: 'A previous ingestion of this journey did not complete. Contact support.' }, 409);
         }
+        log.info('JOURNEY_DUPLICATE', `Journey ${journey.id} already successfully ingested`);
         return c.json({ ok: true, status: 'duplicate', duplicate: true, journeyId: journey.id });
       }
 
@@ -206,6 +215,7 @@ router.post(
       const hardFailure = quality.reasons.find((reason) =>
         reason === 'IMPOSSIBLE_LOCATION_JUMP' || reason === 'LOCATION_TIMESTAMPS_OUT_OF_ORDER');
       if (hardFailure) {
+        log.error('JOURNEY_REJECT', `Journey ${journey.id} rejected due to hard failure: ${hardFailure}`);
         return c.json({ ok: false, status: 'rejected', error: `Impossible journey telemetry: ${hardFailure}.` }, 422);
       }
       const result = await db.transaction(async (tx) => {
@@ -265,6 +275,7 @@ router.post(
       await tx.insert(journeyRaw).values({ journeyId: journey.id, payload });
 
       if (quality.status === 'QUARANTINED') {
+        log.warn('JOURNEY_QUARANTINED', `Journey ${journey.id} quarantined. Reasons: ${quality.reasons.join(', ')}`);
         return {
           ok: true,
           status: 'quarantined' as const,
@@ -324,13 +335,10 @@ router.post(
             potholeHotspotId: eventMetadata.get(e.id)?.potholeHotspotId ?? null,
             segmentKey: segmentKeyFor(e.lat, e.lon),
           })),
-          // Client-minted IDs: a replayed batch (or one that half-succeeded
-          // before a crash) must not 500 the whole upload.
         ).onConflictDoNothing();
       }
 
       // ── Segment aggregation + daily snapshot (timeline source) ────────────
-      // Naive v1 done inline; the AI engine will take this over asynchronously.
       const day = new Date(journey.endedAt).toISOString().slice(0, 10);
       const eventsPerKey = new Map<string, number>();
       for (const e of payload.events) {
@@ -403,6 +411,8 @@ router.post(
       // payload has been stored and its road segments have been processed.
       await tx.update(journeys).set({ acceptedAt: sql`now()` }).where(eq(journeys.id, journey.id));
 
+      log.info('JOURNEY_ACCEPTED', `Journey ${journey.id} accepted! Processed ${payload.segments.length} segments, ${payload.events.length} road events for user ${userId}`);
+
       return {
         ok: true,
         status: 'accepted' as const,
@@ -414,7 +424,7 @@ router.post(
       });
       return c.json(result);
     } catch (err) {
-      console.error('[traveldata] ingestion error:', err);
+      log.error('JOURNEY_ERROR', `Ingestion exception for journey ${journey.id}, userId ${userId}`, err);
       return c.json({ ok: false, error: 'Something went wrong storing the journey.' }, 500);
     }
   },

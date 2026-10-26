@@ -15,6 +15,8 @@ import { collectionRouter } from './routes/collection.js';
 import { bootstrapAdministrator } from './lib/auth.js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { db } from './db/index.js';
+import { log } from './lib/logger.js';
+import { getConfiguredProviders } from './lib/smsGateway.js';
 
 // ─── App ─────────────────────────────────────────────────────────────────────
 
@@ -23,8 +25,26 @@ const release = 'device-identity-v2';
 
 // ─── Global middleware ────────────────────────────────────────────────────────
 
-// Structured request logging.
-app.use('*', logger());
+// Structured request logging to both console and persistent log files
+app.use('*', async (c, next) => {
+  const start = Date.now();
+  await next();
+  const ms = Date.now() - start;
+  const status = c.res.status;
+  const path = c.req.path;
+  const method = c.req.method;
+
+  // Don't pollute file logs with high-frequency internal docker healthchecks
+  if (path === '/health') return;
+
+  if (status >= 500) {
+    log.error('HTTP', `${method} ${path} -> ${status} (${ms}ms)`);
+  } else if (status >= 400) {
+    log.warn('HTTP', `${method} ${path} -> ${status} (${ms}ms)`);
+  } else {
+    log.info('HTTP', `${method} ${path} -> ${status} (${ms}ms)`);
+  }
+});
 
 // Security headers (X-Content-Type-Options, X-Frame-Options, etc.).
 app.use('*', secureHeaders());
@@ -73,7 +93,7 @@ app.notFound((c) => c.json({ ok: false, error: 'Not found.' }, 404));
 // ─── Error handler ────────────────────────────────────────────────────────────
 
 app.onError((err, c) => {
-  console.error('[unhandled]', err);
+  log.error('UNHANDLED', `Unhandled exception on ${c.req.method} ${c.req.path}`, err);
   return c.json({ ok: false, error: 'Internal server error.' }, 500);
 });
 
@@ -82,18 +102,25 @@ app.onError((err, c) => {
 let startupError: string | null = null;
 
 async function start() {
-  console.log('[betterroads-api] running database migrations...');
+  log.info('STARTUP', 'Running database migrations...');
   await migrate(db, {
     migrationsFolder: './migrations',
     migrationsSchema: 'public',
     migrationsTable: 'betterroads_drizzle_migrations',
   });
-  console.log('[betterroads-api] migrations completed successfully.');
+  log.info('STARTUP', 'Migrations completed successfully.');
   await bootstrapAdministrator();
+
+  const smsGateways = getConfiguredProviders();
+  if (smsGateways.length > 0) {
+    log.info('STARTUP', `Active SMS gateways configured: [${smsGateways.join(', ')}]`);
+  } else {
+    log.warn('STARTUP', 'No SMS gateways configured in environment! (FAST2SMS_API_KEY, TWOFACTOR_API_KEY, TWILIO_ACCOUNT_SID, MSG91_AUTH_KEY, etc.)');
+  }
 }
 
 start().catch((err) => {
-  console.error('[betterroads-api] startup failed:', err);
+  log.error('STARTUP', 'Backend startup failed:', err);
   startupError = err instanceof Error ? err.stack || err.message : String(err);
 });
 
@@ -105,7 +132,7 @@ app.get('/api/debug/startup-error', (c) => c.json({
 }));
 
 serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
-  console.log(`[betterroads-api] listening on http://${info.address}:${info.port}`);
+  log.info('SERVER', `betterroads-api listening on http://${info.address}:${info.port} (release: ${release})`);
 });
 
 export default app;

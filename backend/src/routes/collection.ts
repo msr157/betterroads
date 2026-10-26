@@ -24,6 +24,7 @@ import { isInIndia } from '../lib/india.js';
 import { collectionObjectStorageConfigured, presignRawUpload, verifyRawObject } from '../lib/objectStorage.js';
 import { SERVER_VEHICLE_PROFILES, serverProfileFor } from '../lib/vehicleProfiles.js';
 import { collectionRateLimitMiddleware } from '../middleware/rateLimit.js';
+import { log } from '../lib/logger.js';
 
 const router = new Hono();
 
@@ -115,6 +116,9 @@ router.post(
       motionAlgorithmVersion: input.motionAlgorithmVersion, consentVersion: input.consentVersion,
       authorizationSource, startedAt: new Date(input.startedAt),
     });
+
+    log.info('COLLECTION', `Session initialized: sessionId=${input.sessionId}, userId=${userId}, device=${input.device.uuid}, vehicle=${input.vehicleClass}, mode=${input.mode}`);
+
     return c.json({ ok: true, status: 'initialized', sessionId: input.sessionId, uploadState: 'UPLOADING' }, 201);
   },
 );
@@ -190,6 +194,7 @@ router.post(
 
     const quality = evaluateCollectionQuality(payload);
     if (quality.hardFailure) {
+      log.error('COLLECTION_REJECT', `Session ${sessionId} hard failure: ${quality.hardFailure}`);
       await db.update(collectionRawObjects).set({ state: 'DELETE_PENDING' }).where(eq(collectionRawObjects.sessionId, sessionId));
       await db.update(collectionSessions).set({ uploadState: 'CANCELLED', cancelledAt: sql`now()` }).where(eq(collectionSessions.id, sessionId));
       return c.json({ ok: false, status: 'rejected', error: quality.hardFailure }, 422);
@@ -243,6 +248,9 @@ router.post(
         sensorQuality: payload.quality, locationSamples: payload.locationSamples, completedAt: sql`now()`,
       }).where(and(eq(collectionSessions.id, sessionId), eq(collectionSessions.userId, userId)));
     });
+
+    log.info('COLLECTION', `Session complete: sessionId=${sessionId}, status=${quality.status}, windows=${payload.featureWindows.length}, markers=${payload.markers.length}`);
+
     return c.json({
       ok: true, status: quality.status === 'RECEIVED' ? 'received' : 'quarantined', sessionId,
       ...(quality.reasons.length > 0 ? { quarantineReasons: quality.reasons } : {}),

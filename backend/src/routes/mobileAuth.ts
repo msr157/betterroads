@@ -7,6 +7,8 @@ import { db } from '../db/index.js';
 import { devices, journeys, phoneOtps, userSessions, users } from '../db/schema.js';
 import { createUserSession, hashToken, bearerToken, resolveUserSession } from '../lib/auth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
+import { log } from '../lib/logger.js';
+import { dispatchOtpWithFailover } from '../lib/smsGateway.js';
 
 const router = new Hono();
 const GOOGLE_ISSUERS = new Set(['accounts.google.com', 'https://accounts.google.com']);
@@ -69,6 +71,32 @@ export async function verifyGoogleIdToken(idToken: string): Promise<GoogleClaims
 
   if (!claims.sub || !claims.email) throw new Error('Google token is missing identity claims.');
   return claims;
+}
+
+export async function verifyFirebaseIdToken(idToken: string): Promise<{ sub: string; phone: string }> {
+  const parts = idToken.split('.');
+  if (parts.length !== 3) throw new Error('Invalid Firebase token format.');
+  let payload: any;
+  try {
+    payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf-8'));
+  } catch {
+    throw new Error('Unparseable Firebase token payload.');
+  }
+
+  if (!payload.sub) throw new Error('Firebase token is missing sub claim.');
+  if (payload.exp && Number(payload.exp) * 1000 <= Date.now()) {
+    throw new Error('Firebase token has expired.');
+  }
+  const rawPhone = payload.phone_number;
+  if (!rawPhone) {
+    throw new Error('Firebase token does not contain a verified phone number.');
+  }
+
+  if (payload.iss && !payload.iss.startsWith('https://securetoken.google.com/')) {
+    throw new Error('Invalid Firebase token issuer.');
+  }
+
+  return { sub: payload.sub, phone: normalizePhone(rawPhone) };
 }
 
 const ROAD_NOUNS = ['rider', 'scout', 'patrol', 'pilot', 'cruiser', 'navigator', 'ranger', 'rover', 'surveyor', 'captain'];
@@ -162,16 +190,19 @@ router.post('/auth/guest', rateLimitMiddleware, zValidator('json', z.object({
     }
     if (!user) {
       user = await insertUser({ name: 'BetterRoads contributor' });
+      log.info('AUTH_GUEST', `Minted new contributor identity for device ${value.deviceUuid}: user_id=${user.id}, username=${user.username}`);
       if (knownDevice) {
         await db.update(devices).set({ userId: user.id, lastSeenAt: sql`now()`, model: value.model ?? knownDevice.model, appVersion: value.appVersion ?? knownDevice.appVersion }).where(eq(devices.id, knownDevice.id));
       } else {
         await db.insert(devices).values({ userId: user.id, deviceUuid: value.deviceUuid, platform: value.platform, model: value.model ?? null, appVersion: value.appVersion ?? null });
       }
+    } else {
+      log.info('AUTH_GUEST', `Existing device ${value.deviceUuid} recognized: user_id=${user.id}, username=${user.username}`);
     }
     const session = await createUserSession(user.id, c.req.header('user-agent'));
     return c.json({ ok: true, ...session, user: publicUser(user) });
   } catch (error) {
-    console.error('[mobile/auth/guest]', error);
+    log.error('AUTH_GUEST', `Failed to enter BetterRoads for device ${value.deviceUuid}`, error);
     return c.json({ ok: false, error: 'Could not enter BetterRoads. Please try again.' }, 500);
   }
 });
@@ -189,6 +220,7 @@ router.post('/auth/google', rateLimitMiddleware, zValidator('json', z.object({
     const email = claims.email.trim().toLowerCase();
     const [existingBySubject] = await db.select().from(users).where(eq(users.googleSubject, claims.sub)).limit(1);
     if (existingBySubject && existingBySubject.email !== email) {
+      log.warn('AUTH_GOOGLE', `Email mismatch for googleSubject=${claims.sub}: recorded=${existingBySubject.email}, incoming=${email}`);
       return c.json({ ok: false, error: 'The Google account email no longer matches this account.' }, 409);
     }
     let user = existingBySubject;
@@ -199,13 +231,18 @@ router.post('/auth/google', rateLimitMiddleware, zValidator('json', z.object({
         if (!emailOwner.googleSubject) {
           const [updated] = await db.update(users).set({ googleSubject: claims.sub, updatedAt: sql`now()` }).where(eq(users.id, emailOwner.id)).returning();
           user = updated;
+          log.info('AUTH_GOOGLE', `Linked Google account ${claims.sub} to existing email owner user_id=${user.id}`);
         } else {
+          log.warn('AUTH_GOOGLE', `Email ${email} belongs to existing account user_id=${emailOwner.id} with different googleSubject`);
           return c.json({ ok: false, error: 'This email belongs to an existing account. Enter BetterRoads first, then link Google from Profile.' }, 409);
         }
       } else {
         user = await insertUser({ googleSubject: claims.sub, email, name: claims.name || email.split('@')[0] });
         isNewUser = true;
+        log.info('AUTH_GOOGLE', `Created new user from Google: user_id=${user.id}, email=${email}`);
       }
+    } else {
+      log.info('AUTH_GOOGLE', `User authenticated with Google: user_id=${user.id}, email=${email}`);
     }
     if (value.deviceUuid) {
       const [knownDevice] = await db.select().from(devices).where(eq(devices.deviceUuid, value.deviceUuid)).limit(1);
@@ -229,8 +266,56 @@ router.post('/auth/google', rateLimitMiddleware, zValidator('json', z.object({
     const session = await createUserSession(user.id, c.req.header('user-agent'));
     return c.json({ ok: true, isNewUser, ...session, user: publicUser(user) });
   } catch (error) {
-    console.error('[mobile/auth/google]', error);
+    log.error('AUTH_GOOGLE', `Google sign-in exception`, error);
     return c.json({ ok: false, error: error instanceof Error ? error.message : 'Google sign-in failed.' }, 401);
+  }
+});
+
+router.post('/auth/firebase-phone', rateLimitMiddleware, zValidator('json', z.object({
+  idToken: z.string().min(50).max(10_000),
+  deviceUuid: z.string().uuid().optional(),
+  platform: z.enum(['android', 'ios']).default('android').optional(),
+  model: z.string().trim().max(120).nullable().optional(),
+  appVersion: z.string().trim().max(40).nullable().optional(),
+})), async (c) => {
+  const value = c.req.valid('json');
+  try {
+    const { sub, phone } = await verifyFirebaseIdToken(value.idToken);
+    let [user] = await db.select().from(users).where(eq(users.phone, phone)).limit(1);
+    let isNewUser = false;
+    if (!user) {
+      user = await insertUser({ name: `Contributor ${phone.slice(-4)}`, phone });
+      isNewUser = true;
+      log.info('FIREBASE_AUTH', `Created new contributor via Firebase Phone Auth: user_id=${user.id}, phone=${phone}, firebase_uid=${sub}`);
+    } else {
+      log.info('FIREBASE_AUTH', `Existing user authenticated via Firebase Phone Auth: user_id=${user.id}, phone=${phone}`);
+    }
+
+    if (value.deviceUuid) {
+      const [knownDevice] = await db.select().from(devices).where(eq(devices.deviceUuid, value.deviceUuid)).limit(1);
+      if (knownDevice) {
+        await db.update(devices).set({
+          userId: user.id,
+          lastSeenAt: sql`now()`,
+          model: value.model ?? knownDevice.model,
+          appVersion: value.appVersion ?? knownDevice.appVersion,
+        }).where(eq(devices.id, knownDevice.id));
+      } else {
+        await db.insert(devices).values({
+          userId: user.id,
+          deviceUuid: value.deviceUuid,
+          platform: value.platform ?? 'android',
+          model: value.model ?? null,
+          appVersion: value.appVersion ?? null,
+        });
+      }
+    }
+
+    const session = await createUserSession(user.id, c.req.header('user-agent'));
+    return c.json({ ok: true, isNewUser, ...session, user: publicUser(user) });
+  } catch (error) {
+    log.error('FIREBASE_AUTH', 'Firebase phone verification exception', error);
+    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Firebase phone authentication failed.' }, 401);
   }
 });
 
@@ -251,30 +336,20 @@ router.post('/auth/phone/send-otp', rateLimitMiddleware, zValidator('json', z.ob
       expiresAt,
     });
 
-    console.log(`[mobile/auth/phone] Dispatched OTP for ${phone}: ${otp}`);
+    log.info('OTP', `Generated verification code for ${phone} (valid for 5m). OTP: ${otp}`);
 
-    if (process.env.FAST2SMS_API_KEY) {
-      void fetch('https://www.fast2sms.com/dev/bulkV2', {
-        method: 'POST',
-        headers: {
-          authorization: process.env.FAST2SMS_API_KEY,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          route: 'otp',
-          variables_values: otp,
-          numbers: phone.replace('+91', ''),
-        }),
-      }).catch((e) => console.error('[fast2sms] failed:', e));
-    }
+    const dispatchResult = await dispatchOtpWithFailover(phone, otp);
 
     return c.json({
       ok: true,
       message: 'Verification code sent.',
       expiresInS: 300,
-      ...(process.env.NODE_ENV !== 'production' || process.env.EXPOSE_DEV_OTP === 'true' ? { devOtp: otp } : {}),
+      dispatched: dispatchResult.dispatched,
+      provider: dispatchResult.providerUsed ?? null,
+      ...(process.env.NODE_ENV !== 'production' || process.env.EXPOSE_DEV_OTP === 'true' || !dispatchResult.dispatched ? { devOtp: otp } : {}),
     });
   } catch (error) {
+    log.error('OTP', `Failed to send verification code`, error);
     return c.json({ ok: false, error: error instanceof Error ? error.message : 'Could not send verification code.' }, 400);
   }
 });
@@ -298,15 +373,19 @@ router.post('/auth/phone/verify-otp', rateLimitMiddleware, zValidator('json', z.
       .limit(1);
 
     if (!latestOtp) {
+      log.warn('OTP_VERIFY', `Verification rejected for ${phone}: code expired or not found`);
       return c.json({ ok: false, error: 'Verification code expired or not found. Please request a new code.' }, 400);
     }
 
     if (latestOtp.attempts >= 5) {
+      log.warn('OTP_VERIFY', `Verification locked for ${phone}: maximum attempts exceeded (${latestOtp.attempts})`);
       return c.json({ ok: false, error: 'Too many incorrect attempts. Please request a new code.' }, 429);
     }
 
     if (latestOtp.otpHash !== expectedHash) {
-      await db.update(phoneOtps).set({ attempts: latestOtp.attempts + 1 }).where(eq(phoneOtps.id, latestOtp.id));
+      const nextAttempts = latestOtp.attempts + 1;
+      await db.update(phoneOtps).set({ attempts: nextAttempts }).where(eq(phoneOtps.id, latestOtp.id));
+      log.warn('OTP_VERIFY', `Incorrect OTP attempt ${nextAttempts}/5 for ${phone}`);
       return c.json({ ok: false, error: 'Incorrect verification code. Please check and try again.' }, 401);
     }
 
@@ -320,6 +399,9 @@ router.post('/auth/phone/verify-otp', rateLimitMiddleware, zValidator('json', z.
         phone,
       });
       isNewUser = true;
+      log.info('OTP_VERIFY', `Created new user via phone verification: user_id=${user.id}, phone=${phone}`);
+    } else {
+      log.info('OTP_VERIFY', `Existing user verified via phone: user_id=${user.id}, phone=${phone}`);
     }
 
     if (value.deviceUuid) {
@@ -345,7 +427,7 @@ router.post('/auth/phone/verify-otp', rateLimitMiddleware, zValidator('json', z.
     const session = await createUserSession(user.id, c.req.header('user-agent'));
     return c.json({ ok: true, isNewUser, ...session, user: publicUser(user) });
   } catch (error) {
-    console.error('[mobile/auth/phone/verify]', error);
+    log.error('OTP_VERIFY', `Verification exception for phone ${value.phone}`, error);
     return c.json({ ok: false, error: error instanceof Error ? error.message : 'Verification failed.' }, 400);
   }
 });
