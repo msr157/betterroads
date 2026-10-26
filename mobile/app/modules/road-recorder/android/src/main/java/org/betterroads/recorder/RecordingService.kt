@@ -122,7 +122,7 @@ class RecordingService : Service(), SensorEventListener, LocationListener {
     if (active !== this) return@synchronized
     try {
       val elapsedNanos = location.elapsedRealtimeNanos.takeIf { it > 0L } ?: SystemClock.elapsedRealtimeNanos()
-      append(JSONArray().put("l").put(epochOffset + elapsedNanos / 1_000_000.0)
+      append(JSONArray().put("l").put(Math.round(epochOffset + elapsedNanos / 1_000_000.0)))
         .put(location.latitude).put(location.longitude).put(location.accuracy.toDouble())
         .put(if (location.hasSpeed()) location.speed.toDouble() else 0.0)
         .put(if (location.hasBearing()) location.bearing.toDouble() else null)

@@ -7,6 +7,16 @@ test('accepts a valid standard car collection payload', () => {
   assert.equal(collectionSessionV3Schema.safeParse(validCollectionPayload()).success, true);
 });
 
+test('rounds fractional Android GPS timestamps instead of rejecting the journey', () => {
+  const payload = validCollectionPayload();
+  const fractional = payload.locationSamples[0]!.timestamp + 0.4;
+  payload.locationSamples[0]!.timestamp = fractional;
+  payload.journey.start.timestamp = fractional;
+  const result = collectionSessionV3Schema.safeParse(payload);
+  assert.equal(result.success, true);
+  if (result.success) assert.equal(result.data.locationSamples[0]!.timestamp, Math.round(fractional));
+});
+
 test('rejects cross-vehicle profile, subtype, and mount combinations', () => {
   const payload = validCollectionPayload();
   payload.collection.vehicleClass = 'BIKE';

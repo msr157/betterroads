@@ -25,7 +25,6 @@ export type MountSnapshot = {
 const GRAVITY_ALPHA = 0.96;
 const GRAVITY_MIN_MS2 = 7.5;
 const GRAVITY_MAX_MS2 = 12.5;
-const MAX_CALIBRATION_ROTATION_RAD_S = 0.35;
 const MAX_STABLE_ROTATION_RAD_S = 1.5;
 const MAX_GRAVITY_DIRECTION_STEP_DEG = 12;
 const REQUIRED_STABLE_CALIBRATION_MS = 3_000;
@@ -63,19 +62,21 @@ export class OrientationProcessor {
     const abrupt = directionStepDeg > MAX_GRAVITY_DIRECTION_STEP_DEG;
     if (abrupt) this.abruptOrientationChanges += 1;
 
-    const calibrationStable = earthLike && !abrupt && gyroMagnitudeRadS <= MAX_CALIBRATION_ROTATION_RAD_S;
+    // Engine vibration trips the gyroscope without moving the mount. Calibration
+    // follows the gravity direction, which stays put when the phone is fixed.
+    const calibrationStable = earthLike && !abrupt;
     if (calibrationStable) this.stableSince ??= t;
     else this.stableSince = null;
     const calibrated = this.stableSince !== null && t - this.stableSince >= this.requiredStableCalibrationMs;
     if (calibrated) this.hasCalibratedOnce = true;
-    const mountStable = calibrated && earthLike && !abrupt && gyroMagnitudeRadS <= MAX_STABLE_ROTATION_RAD_S;
+    const mountStable = this.hasCalibratedOnce && earthLike && !abrupt && gyroMagnitudeRadS <= MAX_STABLE_ROTATION_RAD_S;
 
     if (this.hasCalibratedOnce) {
       this.totalSamples += 1;
       if (mountStable) this.stableSamples += 1;
     }
     this.lastStable = mountStable;
-    this.lastCalibrated = calibrated;
+    this.lastCalibrated = this.hasCalibratedOnce || calibrated;
 
     const unitGravity = gravityMagnitude > 0
       ? { x: gravity.x / gravityMagnitude, y: gravity.y / gravityMagnitude, z: gravity.z / gravityMagnitude }
@@ -95,7 +96,7 @@ export class OrientationProcessor {
       horizontalMs2,
       dynamicMagnitudeMs2,
       mountStable,
-      calibrated,
+      calibrated: this.lastCalibrated,
     };
   }
 

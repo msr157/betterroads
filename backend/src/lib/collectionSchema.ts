@@ -1,9 +1,14 @@
 import { z } from 'zod';
 import { SERVER_VEHICLE_PROFILES, VEHICLE_CLASSES } from './vehicleProfiles.js';
 
-const epochMs = z.number().int().min(1_577_836_800_000).refine(
-  (value) => value <= Date.now() + 86_400_000,
-  'Timestamp is too far in the future.',
+// Android's recorder writes elapsed-nanos as a fractional millisecond. The
+// installed app sends those values; rounding here is what lets that upload in.
+const epochMs = z.preprocess(
+  (value) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : value),
+  z.number().int().min(1_577_836_800_000).refine(
+    (value) => value <= Date.now() + 86_400_000,
+    'Timestamp is too far in the future.',
+  ),
 );
 const finite = z.number().finite();
 const lat = finite.min(-90).max(90);

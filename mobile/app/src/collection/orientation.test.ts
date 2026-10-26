@@ -30,9 +30,23 @@ test('projects impacts onto gravity instead of device z axis', () => {
 test('does not calibrate a rotating handheld phone', () => {
   const processor = new OrientationProcessor();
   for (let t = 0; t <= 5_000; t += 20) {
-    processor.add(t, { x: 0, y: 0, z: STANDARD_GRAVITY_MS2 }, 1.2);
+    const angle = (t / 1_000) * Math.PI;
+    processor.add(t, {
+      x: Math.sin(angle) * STANDARD_GRAVITY_MS2,
+      y: 0,
+      z: Math.cos(angle) * STANDARD_GRAVITY_MS2,
+    }, 1.2);
   }
+  assert.equal(processor.snapshot().calibrated, false);
   assert.equal(processor.snapshot().stable, false);
-  assert.equal(processor.snapshot().stableRatio, 0);
+});
+
+test('engine vibration does not keep a fixed mount on calibrating', () => {
+  const processor = new OrientationProcessor();
+  for (let t = 0; t <= 3_200; t += 20) {
+    processor.add(t, { x: 0, y: 0, z: STANDARD_GRAVITY_MS2 }, 2.4);
+  }
+  assert.equal(processor.snapshot().calibrated, true);
+  assert.equal(processor.snapshot().stable, false);
 });
 

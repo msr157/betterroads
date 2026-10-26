@@ -101,7 +101,7 @@ export class JourneyRecorder {
     } else if (row[0] === 'g') {
       replaySensor(row, this.gyroClock, (t, us, value) => this.collector.addGyroscope(t, us, value));
     } else if (row[0] === 'l') {
-      this.addLocation({ timestamp: row[1], coords: {
+      this.addLocation({ timestamp: Math.round(row[1]), coords: {
         latitude: row[2], longitude: row[3], accuracy: row[4], speed: row[5],
         heading: row[6], altitude: row[7], altitudeAccuracy: null,
       } });
