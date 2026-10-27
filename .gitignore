@@ -17,3 +17,4 @@ coverage/
 .playwright-cli/
 output/
 release-artifacts/
+scratch/

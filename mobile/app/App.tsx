@@ -4,6 +4,7 @@ import * as Location from 'expo-location';
 import { INDIA_STATES } from '@/indiaLocations';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { JourneyRecorder, type CollectionRecorderSnapshot } from '@/journeyRecorder';
+import { AutoJourneyController, type AutoJourneyState } from '@/autoJourney';
 import { flushQueue as flushLegacyQueue, pendingCount as legacyPendingCount } from '@/upload';
 import { collectionProfileIsCurrent, controlledCollectionIsAuthorized, flushCollectionQueue, pendingCollectionCount, uploadCollectionOrQueue } from '@/collection/queue';
 import { profileFor } from '@/collection/vehicleProfiles';
@@ -91,6 +92,7 @@ export default function App() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
+  const [autoJourneyState, setAutoJourneyState] = useState<AutoJourneyState>('idle');
   const initialProfile = profileFor('CAR');
   const [vehicleSubtype, setVehicleSubtype] = useState(initialProfile.subtypes[0]!);
   const [mountPosition, setMountPosition] = useState(initialProfile.mountPositions[0]!);
@@ -100,6 +102,13 @@ export default function App() {
 
   const recorderRef = useRef<JourneyRecorder | null>(null);
   const journeyBusy = useRef(false);
+  const autoControllerRef = useRef<AutoJourneyController | null>(null);
+  // Keep a live ref to the current vehicle config so the auto-controller can
+  // pick it up without requiring a new instance each time the user changes settings.
+  const vehicleConfigRef = useRef({ vehicle, vehicleSubtype, mountPosition, vehicleMetadata, collectionMode });
+  useEffect(() => {
+    vehicleConfigRef.current = { vehicle, vehicleSubtype, mountPosition, vehicleMetadata, collectionMode };
+  }, [vehicle, vehicleSubtype, mountPosition, vehicleMetadata, collectionMode]);
 
   // Restore existing session and flush offline queue on launch
   useEffect(() => {
@@ -133,6 +142,60 @@ export default function App() {
       }
     })();
   }, []);
+
+  // Start / restart the AutoJourneyController whenever the user signs in or changes.
+  useEffect(() => {
+    // Tear down any previous controller first.
+    const prev = autoControllerRef.current;
+    if (prev) { void prev.destroy(); autoControllerRef.current = null; }
+
+    if (!user) { setAutoJourneyState('idle'); return; }
+
+    const controller = new AutoJourneyController({
+      getConfig: () => {
+        const cfg = vehicleConfigRef.current;
+        return {
+          mode: cfg.collectionMode,
+          vehicleClass: cfg.vehicle,
+          vehicleSubtype: cfg.vehicleSubtype,
+          vehicleMetadata: cfg.vehicleMetadata,
+          mountPosition: cfg.mountPosition,
+        };
+      },
+      onStateChange: (state) => setAutoJourneyState(state),
+      onStarted: () => {
+        const recorder = autoControllerRef.current?.getRecorder() ?? null;
+        recorderRef.current = recorder;
+        if (recorder) setSnap({ ...recorder.snapshot() });
+        setPhase('recording');
+      },
+      onStopped: (result) => {
+        recorderRef.current = null;
+        setSnap(null);
+        setPhase('idle');
+        if (result === 'uploaded') {
+          setMessage('Auto-journey uploaded — thanks for contributing!');
+        } else if (result === 'queued') {
+          setMessage('Auto-journey saved — will upload when connected.');
+        } else if (result === 'too-short') {
+          // Silently discard — don't alarm the user with noise.
+        } else if (result === 'rejected') {
+          setMessage('Auto-journey was rejected by server (schema issue).');
+        }
+      },
+      onError: (msg) => setMessage(msg),
+      onPendingCountChanged: () => {
+        void (async () => {
+          setPending((await legacyPendingCount()) + pendingCollectionCount());
+        })();
+      },
+    });
+
+    autoControllerRef.current = controller;
+    void controller.start();
+
+    return () => { void controller.destroy(); autoControllerRef.current = null; };
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-flush pending collections on foregrounding or periodically if pending > 0
   useEffect(() => {
@@ -345,18 +408,23 @@ export default function App() {
     journeyBusy.current = true;
     try {
       setMessage(null);
+      // Pause auto-journey so it doesn't interfere with the manual recording.
+      autoControllerRef.current?.pause();
       const profile = profileFor(vehicle);
       if (!(await collectionProfileIsCurrent(vehicle, profile.profileVersion))) {
         setMessage('This vehicle collection profile has changed. Update the app before recording.');
+        autoControllerRef.current?.resume();
         return;
       }
       if (collectionMode === 'CONTROLLED_RESEARCH' && !(await controlledCollectionIsAuthorized(vehicle))) {
         setMessage('This installation is not authorized for controlled research in the selected vehicle. Ask an administrator to authorize its installation UUID first.');
+        autoControllerRef.current?.resume();
         return;
       }
       const hasPermission = await JourneyRecorder.requestPermissions();
       if (!hasPermission) {
         setMessage('Location and notification permissions are required to record a journey safely.');
+        autoControllerRef.current?.resume();
         return;
       }
       const recorder = new JourneyRecorder({
@@ -372,11 +440,26 @@ export default function App() {
       setPhase('recording');
     } catch (error) {
       recorderRef.current = null;
+      autoControllerRef.current?.resume();
       setMessage(error instanceof Error ? error.message : 'Could not start recording.');
     } finally { journeyBusy.current = false; }
   }, [collectionMode, mountPosition, vehicle, vehicleMetadata, vehicleSubtype]);
 
   const stopJourney = useCallback(async () => {
+    if (autoJourneyState === 'recording' || autoJourneyState === 'stopping') {
+      if (journeyBusy.current) return;
+      journeyBusy.current = true;
+      try {
+        setPhase('uploading');
+        await autoControllerRef.current?.stop();
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : 'Could not stop auto-journey.');
+      } finally {
+        journeyBusy.current = false;
+      }
+      return;
+    }
+
     const recorder = recorderRef.current;
     if (!recorder || journeyBusy.current) return;
     journeyBusy.current = true;
@@ -431,11 +514,13 @@ export default function App() {
       }
 
       setPhase('idle');
+      // Resume auto-journey watcher after manual journey ends.
+      autoControllerRef.current?.resume();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not save journey. Tap Stop to retry.');
       setPhase('recording');
     } finally { journeyBusy.current = false; }
-  }, []);
+  }, [autoJourneyState]);
 
   // 1. Splash Screen
   if (booting) {
@@ -511,6 +596,7 @@ export default function App() {
         snapshot={snap}
         pendingCount={pending}
         message={message}
+        autoJourneyActive={autoJourneyState === 'recording' || autoJourneyState === 'stopping'}
         onStartJourney={() => void startJourney()}
         onStopJourney={() => void stopJourney()}
         onFlushPending={() => void handleFlushPending()}

@@ -62,7 +62,7 @@ export default function FeedbackWidget() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="fixed bottom-6 right-6 z-50 rounded-full bg-gray-900 px-5 py-3 text-sm font-medium tracking-wide text-white shadow-lg transition-transform hover:-translate-y-1 hover:shadow-xl"
+        className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 rounded-full bg-gray-900 px-4 py-2.5 sm:px-5 sm:py-3 text-xs sm:text-sm font-medium tracking-wide text-white shadow-lg transition-transform hover:-translate-y-1 hover:shadow-xl cursor-pointer"
       >
         Send Feedback
       </button>

@@ -174,10 +174,10 @@ router.post(
   zValidator('param', z.object({ sessionId: z.string().uuid() })),
   zValidator('json', collectionSessionV3Schema, (result, c) => {
     if (result.success) return;
-    const issue = result.error.issues[0];
-    const where = issue?.path.join('.') || 'payload';
-    log.warn('COLLECTION_REJECT', `Session manifest rejected at ${where}: ${issue?.message ?? 'invalid payload'}`);
-    return c.json({ ok: false, error: `${issue?.message ?? 'Invalid payload.'} (${where})` }, 400);
+    const issues = result.error.issues;
+    const summary = issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    log.warn('COLLECTION_REJECT', `Session manifest rejected (${issues.length} issues): ${summary}`);
+    return c.json({ ok: false, error: `Invalid payload: ${summary}` }, 400);
   }),
   async (c) => {
     const { sessionId } = c.req.valid('param');

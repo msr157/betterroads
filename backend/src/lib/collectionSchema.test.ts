@@ -69,3 +69,29 @@ test('requires vehicle-specific metadata and matching summary counts', () => {
   }
 });
 
+test('sanitizes negative GPS heading and speed without rejecting', () => {
+  const payload = validCollectionPayload();
+  payload.locationSamples[0]!.headingDeg = -1 as unknown as number;
+  payload.locationSamples[0]!.speedKmh = -5 as unknown as number;
+  const result = collectionSessionV3Schema.safeParse(payload);
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.data.locationSamples[0]!.headingDeg, undefined);
+    assert.equal(result.data.locationSamples[0]!.speedKmh, 0);
+  }
+});
+
+test('accepts merged encounters up to 30s and fractional bracketGapMs', () => {
+  const payload = validCollectionPayload();
+  payload.featureWindows[0]!.features.context.durationMs = 15_000;
+  payload.featureWindows[0]!.features.context.accelerometerSampleCount = 1_500;
+  if (payload.featureWindows[0]!.location) {
+    payload.featureWindows[0]!.location.bracketGapMs = 1500.6;
+  }
+  const result = collectionSessionV3Schema.safeParse(payload);
+  assert.equal(result.success, true);
+  if (result.success && result.data.featureWindows[0]!.location) {
+    assert.equal(result.data.featureWindows[0]!.location.bracketGapMs, 1501);
+  }
+});
+

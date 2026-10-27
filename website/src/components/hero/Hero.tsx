@@ -43,7 +43,7 @@ export default function Hero() {
   const [videoOpen, setVideoOpen] = useState(false);
 
   return (
-    <section className="relative flex min-h-viewport flex-col overflow-hidden bg-[#fffaf3] px-6 pb-8 pt-7 sm:px-10">
+    <section className="relative flex min-h-viewport flex-col overflow-hidden bg-[#fffaf3] px-4 pb-6 pt-5 sm:px-10 sm:pb-8 sm:pt-7">
       {/* High-performance Three.js WebGL golden ember & sparkler engine */}
       <DiwaliCanvas interactive={true} />
       <div aria-hidden className="diwali-glow pointer-events-none absolute inset-0" />
@@ -57,9 +57,9 @@ export default function Hero() {
         {/* ── Masthead: wordmark · festive eyebrow · socials ─────────────── */}
         <motion.header
           variants={fade}
-          className="flex items-center gap-4 border-b border-line pb-5"
+          className="flex items-center gap-4 border-b border-line pb-4 sm:pb-5"
         >
-          <a href="#top" className="font-display text-lg font-bold tracking-tight text-ink">
+          <a href="#top" className="font-display text-lg font-bold tracking-tight text-ink shrink-0">
             {SITE.wordmark}
             <span className="text-saffron">.</span>
           </a>
@@ -69,7 +69,7 @@ export default function Hero() {
             दीपावली महोत्सव · Festival of Lights
           </span>
 
-          <div className="flex items-center gap-3 sm:ml-6 sm:pl-6 sm:border-l sm:border-line">
+          <div className="ml-auto flex items-center gap-3 sm:ml-6 sm:pl-6 sm:border-l sm:border-line">
             {SOCIALS.map((s) => (
               <a
                 key={s.label}
@@ -86,23 +86,23 @@ export default function Hero() {
         </motion.header>
 
         {/* ── The anticipation core, centered in the fold ──────────────── */}
-        <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
+        <div className="flex flex-1 flex-col items-center justify-center py-6 sm:py-8 text-center">
           {/* quiet intrigue — the mother tongue whisper */}
           <motion.p
             variants={fade}
-            className="font-hindi mb-6 text-[clamp(1rem,2.2vw,1.4rem)] font-medium tracking-tight text-ink-2"
+            className="font-hindi mb-4 sm:mb-6 text-[clamp(0.95rem,2.2vw,1.4rem)] font-medium tracking-tight text-ink-2"
           >
             {SITE.taglineHindi}
           </motion.p>
 
           {/* the statement — one monumental line */}
           <div
-            className="w-screen px-4 text-center sm:px-8"
+            className="w-full max-w-full px-2 text-center sm:px-8"
             style={{ containerType: 'inline-size' }}
           >
             <h1
-              className="text-center font-extrabold leading-[0.92] tracking-[-0.04em] text-ink whitespace-normal sm:whitespace-nowrap"
-              style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(2.6rem, 7.6cqi, 10.5rem)' }}
+              className="text-center font-extrabold leading-[0.95] tracking-[-0.04em] text-ink whitespace-normal sm:whitespace-nowrap"
+              style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(2.1rem, 7.6cqi, 10.5rem)' }}
             >
               <Line>
                 Victory over <span className="text-saffron">Potholes.</span>
@@ -113,7 +113,7 @@ export default function Hero() {
           {/* the promise — small, so the headline breathes */}
           <motion.p
             variants={fade}
-            className="mt-7 max-w-md font-display text-[clamp(1rem,1.6vw,1.2rem)] font-semibold leading-snug tracking-[-0.01em] text-ink-2"
+            className="mt-5 sm:mt-7 max-w-md font-display text-[clamp(0.95rem,1.6vw,1.2rem)] font-semibold leading-snug tracking-[-0.01em] text-ink-2 px-2"
           >
             To fix the roads, let&apos;s fix the system.
           </motion.p>
@@ -123,21 +123,21 @@ export default function Hero() {
         </div>
 
         {/* ── Footer hairline — festive Diwali gradient motif ────── */}
-        <motion.footer variants={fade} className="mt-auto">
+        <motion.footer variants={fade} className="mt-auto pt-6">
           <div className="diwali-rule h-0.5 w-full opacity-90" />
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 text-center sm:text-left">
             <span className="eyebrow">A citizen movement for India&apos;s roads</span>
-            <div className="flex items-center gap-5">
+            <div className="flex items-center gap-4 sm:gap-5">
               <a href="/privacy" className="eyebrow transition-colors hover:text-ink">
                 Privacy
               </a>
               <a href="/terms" className="eyebrow transition-colors hover:text-ink">
                 Terms
               </a>
-              <span className="eyebrow hidden sm:inline">© {SITE.name}</span>
+              <span className="eyebrow">© {SITE.name}</span>
             </div>
           </div>
-          <p className="pt-3 text-xs leading-relaxed text-ink-3">
+          <p className="pt-2 sm:pt-3 text-center sm:text-left text-xs leading-relaxed text-ink-3">
             Better Roads is a civic initiative operated by {LEGAL.companyName}.
           </p>
         </motion.footer>
@@ -161,20 +161,20 @@ function LaunchContent({ openWaitlist, setVideoOpen }: { openWaitlist: () => voi
 
   if (isLaunched) {
     return (
-      <motion.div variants={fade} className="mt-8 flex w-full flex-col items-center">
+      <motion.div variants={fade} className="mt-6 sm:mt-8 flex w-full flex-col items-center">
         <Confetti trigger={1} />
 
-        {/* Primary Action Buttons — clear, immediate, uncluttered */}
-        <div className="flex flex-col items-center gap-5 sm:flex-row sm:gap-7">
+        {/* Primary Action Buttons — clear, immediate, responsive */}
+        <div className="flex w-full flex-col items-center gap-4 sm:w-auto sm:flex-row sm:gap-7">
           <a
             href="/app"
-            className="rounded-full bg-saffron px-10 py-4 font-display text-base sm:text-lg font-semibold text-paper shadow-[0_16px_36px_-12px_rgba(224,97,28,0.65)] transition-all hover:bg-ink hover:shadow-xl"
+            className="w-full sm:w-auto text-center rounded-full bg-saffron px-8 py-3.5 sm:px-10 sm:py-4 font-display text-base sm:text-lg font-semibold text-paper shadow-[0_16px_36px_-12px_rgba(224,97,28,0.65)] transition-all hover:bg-ink hover:shadow-xl"
           >
             Download the App
           </a>
           <a
             href="/map"
-            className="font-medium text-ink-2 transition-colors hover:text-ink text-sm sm:text-base"
+            className="font-medium text-ink-2 transition-colors hover:text-ink text-sm sm:text-base py-1"
           >
             Explore the public map →
           </a>

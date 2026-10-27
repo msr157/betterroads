@@ -346,13 +346,17 @@ export class JourneyRecorder {
   private lastReplayAt = 0;
 
   private addLocation(location: Location.LocationObject): void {
+    const rawHeading = location.coords.heading;
+    const heading = rawHeading !== null && rawHeading !== undefined && Number.isFinite(rawHeading) && rawHeading >= 0 && rawHeading <= 360
+      ? rawHeading
+      : undefined;
     const fix: QualityFix = {
-      t: location.timestamp,
+      t: Math.round(location.timestamp),
       lat: location.coords.latitude,
       lon: location.coords.longitude,
       speedKmh: Math.max(0, (location.coords.speed ?? 0) * 3.6),
       altitudeM: location.coords.altitude ?? undefined,
-      heading: location.coords.heading ?? undefined,
+      heading,
       accuracyM: location.coords.accuracy ?? Number.POSITIVE_INFINITY,
     };
     const update = this.motion.add(fix);
@@ -387,7 +391,7 @@ export class JourneyRecorder {
   }
 
   private attachLocation(window: FeatureWindowV1): FeatureWindowV1 {
-    const at = window.triggerAt ?? (window.startedAt + window.endedAt) / 2;
+    const at = Math.round(window.triggerAt ?? (window.startedAt + window.endedAt) / 2);
     let rightIndex = this.locationSamples.findIndex((sample) => sample.timestamp >= at);
     if (rightIndex < 0) rightIndex = this.locationSamples.length;
     const left = this.locationSamples[rightIndex - 1];
@@ -405,14 +409,14 @@ export class JourneyRecorder {
           headingDeg: left.headingDeg,
           altitudeM: interpolateOptional(left.altitudeM, right.altitudeM, fraction),
           quality: 'INTERPOLATED',
-          bracketGapMs: right.timestamp - left.timestamp,
+          bracketGapMs: Math.round(right.timestamp - left.timestamp),
         },
       };
     }
     const nearest = [left, right].filter((sample): sample is LocationPoint => Boolean(sample))
       .sort((a, b) => Math.abs(a.timestamp - at) - Math.abs(b.timestamp - at))[0];
     if (nearest && nearest.accuracyM <= 25 && Math.abs(nearest.timestamp - at) <= 2_000) {
-      return { ...window, location: { ...nearest, quality: 'NEAREST', bracketGapMs: Math.abs(nearest.timestamp - at) } };
+      return { ...window, location: { ...nearest, timestamp: Math.round(nearest.timestamp), quality: 'NEAREST', bracketGapMs: Math.round(Math.abs(nearest.timestamp - at)) } };
     }
     return window;
   }

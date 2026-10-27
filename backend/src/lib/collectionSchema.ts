@@ -27,14 +27,31 @@ const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 export const collectionModeSchema = z.enum(['STANDARD', 'CONTROLLED_RESEARCH']);
 export const vehicleClassSchema = z.enum(VEHICLE_CLASSES);
 
+const speedKmh = z.preprocess(
+  (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : undefined),
+  finite.min(0).max(400).optional(),
+);
+const headingDeg = z.preprocess(
+  (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 360 ? v : undefined),
+  finite.min(0).max(360).optional(),
+);
+const altitudeM = z.preprocess(
+  (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined),
+  finite.min(-500).max(10_000).optional(),
+);
+const accuracyM = z.preprocess(
+  (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 1_000),
+  finite.min(0).max(50_000),
+);
+
 export const locationPointSchema = z.object({
   timestamp: epochMs,
   lat,
   lon,
-  accuracyM: finite.min(0).max(1_000),
-  speedKmh: finite.min(0).max(400).optional(),
-  headingDeg: finite.min(0).max(360).optional(),
-  altitudeM: finite.min(-500).max(10_000).optional(),
+  accuracyM,
+  speedKmh,
+  headingDeg,
+  altitudeM,
 }).strict();
 
 const distributionSchema = z.object({
@@ -54,13 +71,13 @@ export const featureVectorV1Schema = z.object({
     dominantFrequencyHz: finite.min(0).max(25), spectralEntropy: finite.min(0).max(1),
   }).strict(),
   context: z.object({
-    durationMs: integer(100, 10_000),
-    speedKmh: finite.min(0).max(400).optional(),
+    durationMs: integer(100, 120_000),
+    speedKmh,
     headingChangeDeg: finite.min(-360).max(360).optional(),
     movementState: z.literal('moving'),
     mountStableRatio: finite.min(0).max(1),
-    accelerometerSampleCount: integer(0, 1_000),
-    gyroscopeSampleCount: integer(0, 1_000),
+    accelerometerSampleCount: integer(0, 15_000),
+    gyroscopeSampleCount: integer(0, 15_000),
     accelerometerMissingRatio: finite.min(0).max(1),
     gyroscopeMissingRatio: finite.min(0).max(1),
   }).strict(),
@@ -77,7 +94,7 @@ export const featureWindowV1Schema = z.object({
   triggerMeasurements: z.record(z.string().max(60), finite).optional(),
   location: locationPointSchema.extend({
     quality: z.enum(['INTERPOLATED', 'NEAREST', 'UNUSABLE']),
-    bracketGapMs: z.number().int().min(0).max(120_000),
+    bracketGapMs: integer(0, 120_000),
   }).optional(),
   featureVersion: z.literal('features-v1'),
   features: featureVectorV1Schema,
@@ -86,7 +103,7 @@ export const featureWindowV1Schema = z.object({
 export const rawObjectManifestSchema = z.object({
   objectId: z.string().uuid(),
   windowId: z.string().uuid(),
-  byteSize: z.number().int().min(1).max(1_048_576),
+  byteSize: integer(1, 1_048_576),
   sha256,
   contentType: z.literal('application/json'),
   contentEncoding: z.literal('gzip'),
@@ -105,14 +122,14 @@ const deviceSchema = z.object({
 }).strict();
 
 const qualitySchema = z.object({
-  accelerometerSampleCount: z.number().int().min(0).max(20_000_000),
-  gyroscopeSampleCount: z.number().int().min(0).max(20_000_000),
+  accelerometerSampleCount: integer(0, 20_000_000),
+  gyroscopeSampleCount: integer(0, 20_000_000),
   effectiveAccelHz: finite.min(0).max(1_000), effectiveGyroHz: finite.min(0).max(1_000),
   accelMissingRatio: finite.min(0).max(1), gyroMissingRatio: finite.min(0).max(1),
-  reliableFixCount: z.number().int().min(0).max(1_000_000), rejectedFixCount: z.number().int().min(0).max(1_000_000),
-  meanAccuracyM: finite.min(0).max(1_000), mountStableRatio: finite.min(0).max(1),
-  candidateCount: z.number().int().min(0).max(200), suppressedCandidateCount: z.number().int().min(0).max(10_000_000),
-  normalWindowCount: z.number().int().min(0).max(120), reasons: z.array(z.string().min(1).max(100)).max(100),
+  reliableFixCount: integer(0, 1_000_000), rejectedFixCount: integer(0, 1_000_000),
+  meanAccuracyM: finite.min(0).max(50_000), mountStableRatio: finite.min(0).max(1),
+  candidateCount: integer(0, 2_000), suppressedCandidateCount: integer(0, 10_000_000),
+  normalWindowCount: integer(0, 2_000), reasons: z.array(z.string().min(1).max(100)).max(100),
 }).strict();
 
 export const collectionSessionV3Schema = z.object({

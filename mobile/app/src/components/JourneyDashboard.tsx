@@ -83,6 +83,7 @@ type Props = {
   onOpenProfile: () => void;
   onOpenFeedback: () => void;
   onFlushPending?: () => void;
+  autoJourneyActive?: boolean;
 };
 
 export function JourneyDashboard({
@@ -101,6 +102,7 @@ export function JourneyDashboard({
   snapshot,
   pendingCount,
   message,
+  autoJourneyActive = false,
   onStartJourney,
   onStopJourney,
   onMarkRoadFeature,
@@ -214,9 +216,20 @@ export function JourneyDashboard({
             <View style={styles.hudHeader}>
               <View style={styles.recordingBadge}>
                 <Animated.View
-                  style={[styles.recordingDot, { opacity: pulseAnim }]}
+                  style={[
+                    styles.recordingDot,
+                    autoJourneyActive && styles.autoRecordingDot,
+                    { opacity: pulseAnim },
+                  ]}
                 />
-                <Text style={styles.recordingText}>{statusCopy.toUpperCase()}</Text>
+                <Text
+                  style={[
+                    styles.recordingText,
+                    autoJourneyActive && styles.autoRecordingText,
+                  ]}
+                >
+                  {autoJourneyActive ? 'AUTO RECORDING' : statusCopy.toUpperCase()}
+                </Text>
               </View>
               <View style={styles.vehicleTagRow}>
                 <MaterialCommunityIcons
@@ -401,7 +414,9 @@ export function JourneyDashboard({
               </View>
             ) : (
               <Text style={styles.mainCtaText}>
-                {recording ? 'End Journey & Save' : 'Start Journey'}
+                {recording
+                  ? (autoJourneyActive ? 'End Auto-Journey' : 'End Journey & Save')
+                  : 'Start Journey'}
               </Text>
             )}
           </Pressable>
@@ -655,6 +670,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1.5,
     color: theme.danger,
+  },
+  autoRecordingDot: {
+    backgroundColor: theme.saffronDeep,
+  },
+  autoRecordingText: {
+    color: theme.saffronDeep,
   },
   vehicleTagRow: {
     flexDirection: 'row',
