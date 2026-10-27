@@ -18,10 +18,42 @@ export type ReleaseItem = {
 
 export const RELEASES: ReleaseItem[] = [
   {
+    version: '1.5.6',
+    tag: 'v1.5.6',
+    date: '27 October 2026',
+    isLatest: true,
+    title: 'Autonomous Journey Detection & Live Telemetry Sync',
+    summary:
+      'Introduces intelligent auto-journey motion detection that starts and ends journeys based on GPS kinematics without manual tapping, live HUD telemetry streaming, and resilient GPS schema sanitization.',
+    apkUrl: '/downloads/BetterRoads.apk',
+    apkSize: '39.5 MB',
+    sections: [
+      {
+        category: 'Autonomous Journey Recording',
+        items: [
+          {
+            title: 'Passive Motion Sniffer',
+            description:
+              'Low-power kinematic monitor detects vehicle movement and automatically begins recording road sensor telemetry without opening the app.',
+          },
+          {
+            title: 'Auto-Stop & Upload',
+            description:
+              'Smoothly finalizes journeys and syncs evidence when you arrive at your destination, with manual stop override on the dashboard.',
+          },
+          {
+            title: 'GPS Schema Sanitization',
+            description:
+              'Sanitizes boundary heading/speed anomalies and supports merged multi-window road encounters up to 120 seconds.',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '1.5.4',
     tag: 'v1.5.4',
     date: '26 October 2026',
-    isLatest: true,
     title: 'Continuous Fixed-Mount Vibration Calibration & Integer GPS Precision',
     summary:
       'Refines the mobile sensor engine with continuous orientation calibration resilient to heavy vehicular vibration (auto-rickshaws, two-wheelers) and ensures integer-millisecond GPS timestamp precision matching ingestion requirements.',
