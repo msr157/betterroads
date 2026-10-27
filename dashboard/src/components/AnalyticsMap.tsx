@@ -42,7 +42,7 @@ export default function AnalyticsMap({ data }: { data: Data | null }) {
       container: elementRef.current,
       center: [79.5, 22.3],
       zoom: 4,
-      style: { version: 8, sources: { osm: { type: 'raster', tiles: ['https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', 'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', 'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19, attribution: '© OpenStreetMap contributors, © CARTO' } }, layers: [{ id: 'osm', type: 'raster', source: 'osm' }] },
+      style: 'https://tiles.openfreemap.org/styles/dark',
     });
     mapRef.current = map;
     map.addControl(new NavigationControl(), 'top-right');

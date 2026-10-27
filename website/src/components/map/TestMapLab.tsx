@@ -89,18 +89,7 @@ function MapCanvas({ mode = 'city', onSelect }: { mode?: 'city' | 'india'; onSel
       minZoom: india ? 3.3 : 9,
       maxZoom: 18,
       attributionControl: false,
-      style: {
-        version: 8,
-        sources: {
-          osm: { type: 'raster', tiles: ['https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', 'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', 'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'], tileSize: 256, attribution: '© OpenStreetMap contributors, © CARTO' },
-          boundary: { type: 'geojson', data: '/india-simplified.geojson' },
-        },
-        layers: [
-          { id: 'osm', type: 'raster', source: 'osm', paint: { 'raster-saturation': -0.75, 'raster-contrast': -0.08, 'raster-brightness-max': 0.96 } },
-          { id: 'boundary-casing', type: 'line', source: 'boundary', paint: { 'line-color': '#ffffff', 'line-width': 14 } },
-          { id: 'boundary', type: 'line', source: 'boundary', paint: { 'line-color': '#77736a', 'line-width': 1.2 } },
-        ],
-      },
+      style: 'https://tiles.openfreemap.org/styles/dark',
     });
     const resizeObserver = new ResizeObserver(() => map.resize());
     resizeObserver.observe(mapNode.current);
@@ -108,6 +97,9 @@ function MapCanvas({ mode = 'city', onSelect }: { mode?: 'city' | 'india'; onSel
     map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
     map.addControl(new AttributionControl({ compact: true }), 'bottom-right');
     map.on('load', () => {
+      map.addSource('boundary', { type: 'geojson', data: '/india-simplified.geojson' });
+      map.addLayer({ id: 'boundary-casing', type: 'line', source: 'boundary', paint: { 'line-color': '#ffffff', 'line-width': 14 } });
+      map.addLayer({ id: 'boundary', type: 'line', source: 'boundary', paint: { 'line-color': '#77736a', 'line-width': 1.2 } });
       if (india) {
         map.addSource('coverage', { type: 'geojson', data: COVERAGE });
         map.addLayer({ id: 'coverage-ring', type: 'circle', source: 'coverage', paint: { 'circle-radius': ['interpolate', ['linear'], ['get', 'count'], 1, 10, 8, 22], 'circle-color': '#e45b1a', 'circle-opacity': 0.18, 'circle-stroke-color': '#e45b1a', 'circle-stroke-width': 1.5 } });

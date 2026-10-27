@@ -9,6 +9,7 @@
     "test": "node scripts/test-all.mjs",
     "typecheck:all": "pnpm -r run build && npm --prefix dashboard run build && npm --prefix mobile/app run typecheck",
     "build:apk": "node scripts/build-apk.mjs",
+    "build:apk:rackops": "node scripts/build-apk-rackops.mjs",
     "build:apk:test": "node -e \"process.env.BETTERROADS_RELEASE_CHANNEL='test'; import('./scripts/build-apk.mjs')\""
   },
   "keywords": [],

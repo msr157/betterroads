@@ -26,6 +26,10 @@ const envArgs = [
   '-e', `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=${androidClientId}`,
 ];
 
+if (process.env.GRADLE_WORKERS) {
+  envArgs.push('-e', `GRADLE_WORKERS=${process.env.GRADLE_WORKERS}`);
+}
+
 for (const [k, v] of Object.entries(process.env)) {
   if (k.startsWith('EXPO_PUBLIC_') && !['EXPO_PUBLIC_RELEASE_CHANNEL', 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID', 'EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID'].includes(k)) {
     envArgs.push('-e', `${k}=${v}`);

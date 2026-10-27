@@ -28,10 +28,11 @@ PW=$(cat /signing/keystore-password.txt | tr -d '\r\n')
 # which causes our properties to concatenate onto the last line and
 # corrupt Gradle's node subprocess argument parsing.
 printf '\n' >> android/gradle.properties
+WORKERS="${GRADLE_WORKERS:-2}"
 cat >> android/gradle.properties <<EOF
 org.gradle.daemon=false
-org.gradle.workers.max=2
-org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g
+org.gradle.workers.max=$WORKERS
+org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g
 kotlin.daemon.jvmargs=-Xmx1g
 BR_UPLOAD_STORE_FILE=betterroads-upload.jks
 BR_UPLOAD_KEY_ALIAS=betterroads-upload
@@ -49,7 +50,8 @@ node patch-android-release.mjs android/app/build.gradle
 # lintVital* is skipped: it re-analyzes every library module (metaspace-heavy)
 # and gates nothing we ship — this is a sideload/Play upload, not a lint gate.
 cd android
-./gradlew --no-daemon --max-workers 2 :app:bundleRelease :app:assembleRelease \
+chmod +x ./gradlew 2>/dev/null || true
+./gradlew --no-daemon --max-workers $WORKERS :app:bundleRelease :app:assembleRelease \
   -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
 
 # Name the artifacts properly: BetterRoads-v<version>_<timestamp>.apk / .aab
@@ -66,6 +68,7 @@ else
   cp app/build/outputs/bundle/release/app-release.aab "/proj/release/BetterRoads-v${VERSION}_${TIMESTAMP}.aab"
   cp app/build/outputs/apk/release/app-release.apk "/proj/release/BetterRoads.apk"
 fi
+chmod -R a+rw /proj/release 2>/dev/null || true
 node /proj/analyze-apk.mjs app/build/outputs/apk/release/app-release.apk
 echo "══════ ARTIFACTS ══════"
 ls -la /proj/release/
