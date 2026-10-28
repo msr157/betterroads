@@ -62,7 +62,8 @@ try {
     { cwd: root, stdio: 'inherit' }
   );
   execSync(`scp -o BatchMode=yes "${localArchive}" ${ROGUE_SERVER}:${remoteArchive}`, { stdio: 'inherit' });
-  runRemote(`tar -xzf ${remoteArchive} -C ${REPO_DIR} && rm -f ${remoteArchive}`);
+  // Wipe previous extract so root-owned Gradle/android leftovers cannot break tar.
+  runRemote(`rm -rf ${REPO_DIR}/mobile ${REPO_DIR}/scripts ${REPO_DIR}/package.json ${REPO_DIR}/pnpm-workspace.yaml ${REPO_DIR}/pnpm-lock.yaml && tar -xzf ${remoteArchive} -C ${REPO_DIR} && rm -f ${remoteArchive}`);
 } catch (err) {
   console.error('Failed to sync repo archive to rogue-server:', err.message);
   process.exit(1);
