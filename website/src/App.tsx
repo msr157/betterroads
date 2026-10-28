@@ -1,7 +1,7 @@
 import '@/index.css';
 import { Suspense, lazy } from 'react';
 import WaitlistProvider from '@/components/providers/WaitlistProvider';
-import Hero from '@/components/hero/Hero';
+import Landing from '@/components/landing/Landing';
 import Terms from '@/components/legal/Terms';
 import Privacy from '@/components/legal/Privacy';
 import AppDownload from '@/components/app/AppDownload';
@@ -114,8 +114,7 @@ export default function App() {
         jsonLd={buildPageJsonLd(HOME)}
       />
       <main id="top">
-        <Hero />
-        <HomeSeoStrip />
+        <Landing seoSlot={<HomeSeoStrip />} />
       </main>
       <FeedbackWidget />
     </WaitlistProvider>
@@ -127,7 +126,7 @@ function HomeSeoStrip() {
   return (
     <section
       aria-label="About BetterRoads"
-      className="border-t border-line bg-paper px-6 py-16 text-ink sm:px-10"
+      className="landing-seo border-t border-black/10 px-6 py-16 sm:px-10"
     >
       <div className="mx-auto max-w-3xl">
         <p className="eyebrow mb-3">About</p>

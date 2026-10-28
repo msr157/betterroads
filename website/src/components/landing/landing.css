@@ -1,0 +1,94 @@
+/* BetterRoads cinematic landing — dark asphalt / saffron system */
+
+.landing-root {
+  color-scheme: dark;
+}
+
+.landing-field-fallback {
+  background:
+    radial-gradient(ellipse 80% 55% at 70% 20%, rgba(224, 97, 28, 0.16), transparent 55%),
+    radial-gradient(ellipse 60% 50% at 15% 80%, rgba(224, 97, 28, 0.08), transparent 50%),
+    linear-gradient(165deg, #07090f 0%, #0c1018 45%, #0a0d14 100%);
+}
+
+.landing-hero__vignette {
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 40%, transparent 20%, rgba(7, 9, 15, 0.55) 100%),
+    linear-gradient(to top, #07090f 0%, transparent 28%),
+    linear-gradient(to bottom, rgba(7, 9, 15, 0.5) 0%, transparent 22%);
+}
+
+.landing-hero__grain {
+  opacity: 0.35;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+.landing-cta:focus-visible {
+  outline: 2px solid #e0611c;
+  outline-offset: 3px;
+}
+
+.landing-scroll-chevron {
+  animation: landing-bob 1.6s ease-in-out infinite;
+}
+
+@keyframes landing-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(5px);
+  }
+}
+
+.landing-story__track {
+  will-change: transform;
+}
+
+.landing-story__panel {
+  position: relative;
+}
+
+.landing-story__panel::before {
+  content: '';
+  position: absolute;
+  inset: 12% auto 12% 0;
+  width: 1px;
+  background: linear-gradient(to bottom, transparent, rgba(224, 97, 28, 0.45), transparent);
+  opacity: 0.7;
+}
+
+.landing-story__panel:first-child::before {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .landing-story__panel::before {
+    display: none;
+  }
+
+  .landing-story__track {
+    width: 100% !important;
+    transform: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-scroll-chevron {
+    animation: none;
+  }
+
+  .landing-story__track {
+    transform: none !important;
+    width: 100% !important;
+  }
+}
+
+/* SEO strip sits after dark story — warm paper for crawl readability */
+.landing-seo {
+  background: #faf8f5;
+  color: #0a0a0a;
+}
