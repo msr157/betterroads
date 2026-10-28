@@ -639,6 +639,15 @@ VALUES ('${e.id}', '${e.journeyId}', '${e.type}', ${e.severity}, '${e.occurredAt
 `);
 }
 
+// 11. Synchronize serial sequences so future inserts don't collide with seed IDs
+sqlStatements.push(`
+SELECT setval('users_id_seq', COALESCE((SELECT max(id) FROM users), 1));
+SELECT setval('devices_id_seq', COALESCE((SELECT max(id) FROM devices), 1));
+SELECT setval('contractors_id_seq', COALESCE((SELECT max(id) FROM contractors), 1));
+SELECT setval('road_contracts_id_seq', COALESCE((SELECT max(id) FROM road_contracts), 1));
+SELECT setval('segment_snapshots_id_seq', COALESCE((SELECT max(id) FROM segment_snapshots), 1));
+`);
+
 sqlStatements.push('COMMIT;');
 
 writeFileSync(sqlFile, sqlStatements.join('\n'), 'utf8');

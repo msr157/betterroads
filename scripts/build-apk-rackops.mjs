@@ -41,7 +41,7 @@ const localReleaseDir = join(root, 'mobile', 'app', 'release');
 
 function runRemote(cmd, label) {
   if (label) console.log(`▶ ${label}...`);
-  const result = spawnSync('ssh', ['-o', 'BatchMode=yes', ROGUE_SERVER, cmd], {
+  const result = spawnSync('ssh', ['-n', '-o', 'BatchMode=yes', ROGUE_SERVER, cmd], {
     stdio: 'inherit',
   });
   if (result.status !== 0) {
@@ -63,7 +63,7 @@ try {
   );
   execSync(`scp -o BatchMode=yes "${localArchive}" ${ROGUE_SERVER}:${remoteArchive}`, { stdio: 'inherit' });
   // Wipe previous extract so root-owned Gradle/android leftovers cannot break tar.
-  runRemote(`rm -rf ${REPO_DIR}/mobile ${REPO_DIR}/scripts ${REPO_DIR}/package.json ${REPO_DIR}/pnpm-workspace.yaml ${REPO_DIR}/pnpm-lock.yaml && tar -xzf ${remoteArchive} -C ${REPO_DIR} && rm -f ${remoteArchive}`);
+  runRemote(`docker run --rm -v ${REPO_DIR}:/w alpine rm -rf /w/mobile /w/scripts /w/package.json /w/pnpm-workspace.yaml /w/pnpm-lock.yaml && tar -xzf ${remoteArchive} -C ${REPO_DIR} && rm -f ${remoteArchive}`);
 } catch (err) {
   console.error('Failed to sync repo archive to rogue-server:', err.message);
   process.exit(1);

@@ -2,7 +2,7 @@
   "expo": {
     "name": "BetterRoads",
     "slug": "betterroads",
-    "version": "1.5.7",
+    "version": "1.5.8",
     "orientation": "portrait",
     "scheme": "betterroads",
     "userInterfaceStyle": "dark",
@@ -19,14 +19,15 @@
     },
     "android": {
       "package": "org.betterroads.app",
-      "versionCode": 13,
+      "versionCode": 14,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0a0a0a"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION"
       ]
     },
     "plugins": [
@@ -34,7 +35,7 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "BetterRoads records your route while you ride so road quality can be scored.",
-          "isAndroidBackgroundLocationEnabled": false
+          "isAndroidBackgroundLocationEnabled": true
         }
       ],
       "expo-status-bar",

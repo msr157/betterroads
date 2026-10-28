@@ -94,7 +94,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [autoJourneyState, setAutoJourneyState] = useState<AutoJourneyState>('idle');
-  const [autoJourneyEnabled, setAutoJourneyEnabled] = useState(false);
+  const [autoJourneyEnabled, setAutoJourneyEnabled] = useState(true);
   const [autoJourneyEpoch, setAutoJourneyEpoch] = useState(0);
   const initialProfile = profileFor('CAR');
   const [vehicleSubtype, setVehicleSubtype] = useState(initialProfile.subtypes[0]!);
@@ -155,7 +155,8 @@ export default function App() {
 
     let cancelled = false;
     void (async () => {
-      const enabled = (await AsyncStorage.getItem('betterroads_auto_journey_enabled')) === '1';
+      const stored = await AsyncStorage.getItem('betterroads_auto_journey_enabled');
+      const enabled = stored !== '0';
       if (cancelled || !enabled) {
         setAutoJourneyState('idle');
         return;
@@ -165,7 +166,7 @@ export default function App() {
         getConfig: () => {
           const cfg = vehicleConfigRef.current;
           return {
-            mode: cfg.collectionMode,
+            mode: 'STANDARD',
             vehicleClass: cfg.vehicle,
             vehicleSubtype: cfg.vehicleSubtype,
             vehicleMetadata: cfg.vehicleMetadata,
@@ -215,7 +216,7 @@ export default function App() {
 
   useEffect(() => {
     void AsyncStorage.getItem('betterroads_auto_journey_enabled').then((value) => {
-      setAutoJourneyEnabled(value === '1');
+      setAutoJourneyEnabled(value !== '0');
     });
   }, []);
 
@@ -305,8 +306,8 @@ export default function App() {
           };
 
           setUser(draftProfile);
-          setIsInitialSetup(true);
-          setEditingProfile(true);
+          setIsInitialSetup(false);
+          setEditingProfile(false);
         } else {
           // Returning contributor: keep their existing identity & profile data
           setUser(profile);
@@ -348,8 +349,8 @@ export default function App() {
         };
 
         setUser(draftProfile);
-        setIsInitialSetup(true);
-        setEditingProfile(true);
+        setIsInitialSetup(false);
+        setEditingProfile(false);
       } else {
         setUser(profile);
         setIsInitialSetup(false);
@@ -410,9 +411,8 @@ export default function App() {
       };
 
       setUser(draftProfile);
-      // Immediately open Profile Editor for onboarding setup
-      setIsInitialSetup(true);
-      setEditingProfile(true);
+      setIsInitialSetup(false);
+      setEditingProfile(false);
       await flushLegacyQueue();
       await flushCollectionQueue();
       setPending((await legacyPendingCount()) + pendingCollectionCount());
@@ -438,11 +438,6 @@ export default function App() {
         autoControllerRef.current?.resume();
         return;
       }
-      if (collectionMode === 'CONTROLLED_RESEARCH' && !(await controlledCollectionIsAuthorized(vehicle))) {
-        setMessage('This installation is not authorized for controlled research in the selected vehicle. Ask an administrator to authorize its installation UUID first.');
-        autoControllerRef.current?.resume();
-        return;
-      }
       const hasPermission = await JourneyRecorder.requestPermissions();
       if (!hasPermission) {
         setMessage('Location and notification permissions are required to record a journey safely.');
@@ -450,7 +445,7 @@ export default function App() {
         return;
       }
       const recorder = new JourneyRecorder({
-        mode: collectionMode,
+        mode: 'STANDARD',
         vehicleClass: vehicle,
         vehicleSubtype,
         vehicleMetadata,

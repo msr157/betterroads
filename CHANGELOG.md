@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.8] - 2026-10-28
+
+### Mobile & UX
+- Autopilot drive detection enabled by default with background location permission.
+- Removed administrator UUID authorization roadblocks and collection mode chips.
+- Uncluttered onboarding header by moving social buttons exclusively to the community card.
+- Streamlined profile editor: removed redundant handle suggestions, date of birth, and gender questionnaires.
+- Users navigate directly to the dashboard upon login without being trapped in setup forms.
+- Isolated account deletion into a dedicated danger zone at the bottom of profile settings.
+
+### Ingestion & Infrastructure
+- Fixed authority sync nightly cron (`extract-driveable-roads.py`) by clearing existing PBF files.
+- Added automatic serial sequence synchronization to data generation scripts.
+- Enhanced backend auth error masking to prevent Drizzle / PostgreSQL SQL leakage to clients.
+
 ## [1.5.7] - 2026-10-28
 
 ### Mobile & sensing

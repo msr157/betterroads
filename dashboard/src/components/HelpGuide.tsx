@@ -21,7 +21,7 @@ export default function HelpGuide() {
           </div>
           <div className="flex items-center gap-2 rounded-xl border border-line bg-bg-2 p-1">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse ml-2" />
-            <span className="text-xs font-semibold text-ink-2 pr-2">System Online · v1.5.7</span>
+            <span className="text-xs font-semibold text-ink-2 pr-2">System Online · v1.5.8</span>
           </div>
         </div>
 

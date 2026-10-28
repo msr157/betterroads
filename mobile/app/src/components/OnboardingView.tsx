@@ -153,35 +153,22 @@ export function OnboardingView({
 
   return (
     <SafeAreaView style={styles.root}>
-      {/* Top Header with Wordmark and Top Bar Socials */}
+      {/* Top Header with Wordmark and Sign In */}
       <View style={styles.header}>
         <View style={styles.brandRow}>
           <Text style={styles.wordmark}>BetterRoads</Text>
         </View>
 
-        {/* Top Bar Social Icons & Sign In */}
-        <View style={styles.socialHeaderRow}>
-          {onEmailLogin && (
-            <Pressable
-              onPress={() => setEmailAuthVisible(true)}
-              hitSlop={8}
-              style={styles.signInHeaderButton}
-            >
-              <Ionicons name="mail-outline" size={15} color={theme.saffronLift} style={{ marginRight: 4 }} />
-              <Text style={styles.signInHeaderText}>Sign In</Text>
-            </Pressable>
-          )}
-          {SOCIAL_LINKS.map((s) => (
-            <Pressable
-              key={s.id}
-              onPress={() => openSocial(s.url)}
-              hitSlop={10}
-              style={styles.socialHeaderButton}
-            >
-              <Ionicons name={s.iconName} size={20} color={theme.ink2} />
-            </Pressable>
-          ))}
-        </View>
+        {onEmailLogin && (
+          <Pressable
+            onPress={() => setEmailAuthVisible(true)}
+            hitSlop={12}
+            style={styles.signInHeaderButton}
+          >
+            <Ionicons name="mail-outline" size={15} color={theme.saffronLift} style={{ marginRight: 6 }} />
+            <Text style={styles.signInHeaderText}>Sign In</Text>
+          </Pressable>
+        )}
       </View>
 
       {/* Flag rule stripe */}
@@ -299,7 +286,16 @@ export function OnboardingView({
 
       {/* Bottom Action Area */}
       <View style={styles.bottomSection}>
-        {error && <Text style={styles.errorText}>{error}</Text>}
+        {error && (
+          <View style={styles.errorBanner}>
+            <Ionicons name="alert-circle" size={16} color={theme.danger} style={styles.errorIcon} />
+            <Text style={styles.errorText} numberOfLines={2}>
+              {/insert into|select|update|delete|postgres|failed query|constraint|violates/i.test(error)
+                ? 'Sign-in service encountered an error. Please try again or continue as guest.'
+                : error}
+            </Text>
+          </View>
+        )}
 
         {!isLastSlide ? (
           /* Saffron Circular Arrow Next Button on Slide 1 & 2 */
@@ -696,18 +692,18 @@ const styles = StyleSheet.create({
   signInHeaderButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
     borderRadius: radii.full,
-    backgroundColor: theme.bg2,
+    backgroundColor: '#1b2028',
     borderWidth: 1,
-    borderColor: theme.lineStrong,
-    marginRight: 4,
+    borderColor: '#323b49',
   },
   signInHeaderText: {
     color: theme.saffronLift,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
+    letterSpacing: 0.2,
   },
   phoneButton: {
     backgroundColor: '#161a22',
@@ -747,10 +743,27 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.1,
   },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    borderColor: 'rgba(239, 68, 68, 0.35)',
+    borderWidth: 1,
+    borderRadius: radii.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 8,
+    width: '100%',
+  },
+  errorIcon: {
+    marginRight: 8,
+  },
   errorText: {
-    color: theme.danger,
+    color: '#ff8080',
     fontSize: 12,
-    textAlign: 'center',
+    flex: 1,
+    fontWeight: '500',
+    lineHeight: 16,
   },
   disclaimerText: {
     fontSize: 11,

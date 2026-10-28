@@ -335,37 +335,43 @@ export function JourneyDashboard({
 
             {profile.collectionEligible ? (
               <>
-                <View style={styles.choiceGroup}>
-                  <Text style={styles.choiceLabel}>Collection mode</Text>
-                  <View style={styles.choiceRow}>
-                    {(['STANDARD', 'CONTROLLED_RESEARCH'] as const).map((mode) => (
-                      <Pressable key={mode} accessibilityRole="button" accessibilityState={{ selected: collectionMode === mode }}
-                        onPress={() => onSelectCollectionMode(mode)} style={[styles.choiceChip, collectionMode === mode && styles.choiceChipActive]}>
-                        <Text style={[styles.choiceChipText, collectionMode === mode && styles.choiceChipTextActive]}>
-                          {mode === 'STANDARD' ? 'Standard features' : 'Authorized research + raw windows'}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  {collectionMode === 'CONTROLLED_RESEARCH' && <Text selectable style={styles.experimentalNote}>Requires administrator authorization for installation {installationId || 'loading…'}. A passenger or research operator may add timestamp markers; the driver must not touch the phone.</Text>}
-                </View>
                 {onToggleAutoJourney ? (
                   <View style={styles.choiceGroup}>
-                    <Text style={styles.choiceLabel}>Auto-record while moving</Text>
+                    <View style={styles.choiceHeaderRow}>
+                      <Text style={styles.choiceLabel}>Autopilot Detection</Text>
+                      <View style={[styles.statusBadge, autoJourneyEnabled ? styles.statusBadgeActive : styles.statusBadgeIdle]}>
+                        <Ionicons name={autoJourneyEnabled ? 'flash' : 'power-outline'} size={11} color={autoJourneyEnabled ? theme.saffronLift : theme.ink3} style={{ marginRight: 4 }} />
+                        <Text style={[styles.statusBadgeText, autoJourneyEnabled ? styles.statusBadgeTextActive : styles.statusBadgeTextIdle]}>
+                          {autoJourneyEnabled ? 'AUTOPILOT ON' : 'MANUAL'}
+                        </Text>
+                      </View>
+                    </View>
                     <Pressable
                       accessibilityRole="switch"
                       accessibilityState={{ checked: autoJourneyEnabled }}
                       disabled={recording || uploading}
                       onPress={() => onToggleAutoJourney(!autoJourneyEnabled)}
-                      style={[styles.choiceChip, autoJourneyEnabled && styles.choiceChipActive]}
+                      style={[styles.autopilotCard, autoJourneyEnabled && styles.autopilotCardActive]}
                     >
-                      <Text style={[styles.choiceChipText, autoJourneyEnabled && styles.choiceChipTextActive]}>
-                        {autoJourneyEnabled ? 'On — starts after sustained movement' : 'Off — tap Start Journey only'}
-                      </Text>
+                      <View style={styles.autopilotCardContent}>
+                        <Ionicons
+                          name={autoJourneyEnabled ? 'shield-checkmark' : 'hand-left-outline'}
+                          size={22}
+                          color={autoJourneyEnabled ? theme.saffronLift : theme.ink3}
+                          style={{ marginRight: 12 }}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.autopilotTitle, autoJourneyEnabled && styles.autopilotTitleActive]}>
+                            {autoJourneyEnabled ? 'Hands-Free Autopilot Active' : 'Autopilot Off — Manual Start Only'}
+                          </Text>
+                          <Text style={styles.autopilotSubtitle}>
+                            {autoJourneyEnabled
+                              ? 'Automatically senses when you drive (>8 km/h) and uploads your journey when you park.'
+                              : 'Tap to enable automatic background drive detection and zero-click uploading.'}
+                          </Text>
+                        </View>
+                      </View>
                     </Pressable>
-                    <Text style={styles.experimentalNote}>
-                      Off by default. When on, BetterRoads may start recording after GPS shows sustained movement. You can stop anytime.
-                    </Text>
                   </View>
                 ) : null}
                 <View style={styles.choiceGroup}>
@@ -841,6 +847,68 @@ const styles = StyleSheet.create({
   vehicleLabelActive: {
     color: theme.saffronLift,
     fontWeight: '800',
+  },
+  choiceHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  statusBadgeActive: {
+    backgroundColor: theme.saffronTint,
+    borderColor: 'rgba(245, 158, 11, 0.4)',
+  },
+  statusBadgeIdle: {
+    backgroundColor: theme.bg3,
+    borderColor: theme.lineStrong,
+  },
+  statusBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  statusBadgeTextActive: {
+    color: theme.saffronLift,
+  },
+  statusBadgeTextIdle: {
+    color: theme.ink3,
+  },
+  autopilotCard: {
+    backgroundColor: theme.bg3,
+    borderWidth: 1,
+    borderColor: theme.lineStrong,
+    borderRadius: radii.lg,
+    padding: 12,
+  },
+  autopilotCardActive: {
+    backgroundColor: '#1b1d24',
+    borderColor: 'rgba(245, 158, 11, 0.5)',
+  },
+  autopilotCardContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  autopilotTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: theme.ink,
+    marginBottom: 2,
+  },
+  autopilotTitleActive: {
+    color: theme.saffronLift,
+  },
+  autopilotSubtitle: {
+    fontSize: 11,
+    color: theme.ink2,
+    lineHeight: 15,
   },
   choiceGroup: {
     gap: 7,

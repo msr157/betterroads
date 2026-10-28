@@ -1,4 +1,5 @@
 """Write driveable highway ways to a smaller PBF for the database import."""
+import os
 import sys
 import osmium
 
@@ -27,6 +28,8 @@ class Filter(osmium.SimpleHandler):
 
 def main() -> None:
     source, dest = sys.argv[1], sys.argv[2]
+    if os.path.exists(dest):
+        os.remove(dest)
     writer = osmium.SimpleWriter(dest)
     handler = Filter(writer)
     handler.apply_file(source, locations=False)

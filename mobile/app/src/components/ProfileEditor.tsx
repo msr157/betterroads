@@ -333,27 +333,9 @@ export function ProfileEditor({
         <View style={styles.sectionCard}>
           <Text style={styles.sectionHeader}>Account Credentials</Text>
 
-          {/* Username with Availability Indicator and Shuffle Suggestions */}
+          {/* Contributor Username */}
           <View style={styles.fieldGroup}>
-            <View style={styles.fieldLabelRow}>
-              <Text style={styles.fieldLabel}>Contributor Username *</Text>
-              <Pressable
-                onPress={loadSuggestions}
-                disabled={loadingSuggestions}
-                hitSlop={8}
-                style={styles.shuffleButton}
-              >
-                {loadingSuggestions ? (
-                  <ActivityIndicator size="small" color={theme.saffronLift} />
-                ) : (
-                  <>
-                    <Ionicons name="sparkles" size={13} color={theme.saffronLift} style={{ marginRight: 4 }} />
-                    <Text style={styles.shuffleButtonText}>Suggest Handles</Text>
-                  </>
-                )}
-              </Pressable>
-            </View>
-
+            <Text style={styles.fieldLabel}>Contributor Username *</Text>
             <View style={styles.usernameInputWrapper}>
               <Text style={styles.usernamePrefix}>@</Text>
               <TextInput
@@ -392,35 +374,7 @@ export function ProfileEditor({
               <Text style={styles.usernameStatusTaken}>Handle already taken by another contributor.</Text>
             )}
             {usernameStatus === 'current' && (
-              <Text style={styles.usernameStatusCurrent}>Your current handle.</Text>
-            )}
-
-            {/* Algorithmic Suggestion Chips */}
-            {suggestedUsernames.length > 0 && (
-              <View style={styles.suggestionChipsContainer}>
-                <Text style={styles.suggestionsHeader}>Quick picks:</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestionChipsScroll}>
-                  {suggestedUsernames.map((sug) => (
-                    <Pressable
-                      key={sug}
-                      onPress={() => setUsername(sug)}
-                      style={[
-                        styles.suggestionChip,
-                        username === sug && styles.suggestionChipActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.suggestionChipText,
-                          username === sug && styles.suggestionChipTextActive,
-                        ]}
-                      >
-                        @{sug}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              </View>
+              <Text style={styles.usernameStatusCurrent}>Your unique sovereign handle.</Text>
             )}
           </View>
 
@@ -524,77 +478,12 @@ export function ProfileEditor({
           )}
         </View>
 
-        {/* Demographics Card */}
+        {/* Civic Location Card */}
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeader}>Personal Information</Text>
-
-          {/* Date of Birth */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Date of Birth (Must be 12+)</Text>
-            <Pressable onPress={() => setShowDatePicker(true)}>
-              <View style={styles.selectTrigger}>
-                <Text
-                  style={[
-                    styles.selectTriggerText,
-                    !dateOfBirth && styles.placeholderText,
-                  ]}
-                >
-                  {dateOfBirth || 'Select Date of Birth'}
-                </Text>
-                <Ionicons
-                  name="calendar-outline"
-                  size={18}
-                  color={theme.ink2}
-                />
-              </View>
-            </Pressable>
-            {dateOfBirth && computeAgeInfo(dateOfBirth) && (
-              <View style={styles.ageBadgeRow}>
-                <Ionicons name="time-outline" size={14} color={theme.saffronLift} style={{ marginRight: 4 }} />
-                <Text style={styles.ageBadgeText}>
-                  {computeAgeInfo(dateOfBirth)!.age} years old ({computeAgeInfo(dateOfBirth)!.bracket} bracket)
-                </Text>
-              </View>
-            )}
-            {showDatePicker && (
-              <DateTimePicker
-                value={dateOfBirth ? new Date(dateOfBirth) : maxDate}
-                mode="date"
-                display="default"
-                maximumDate={maxDate}
-                onChange={onDateChange}
-              />
-            )}
-          </View>
-
-          {/* Gender — strictly 3 options */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Gender (Optional)</Text>
-            <View style={styles.genderRow}>
-              {GENDER_OPTIONS.map((g) => {
-                const isSelected = gender === g.value;
-                return (
-                  <Pressable
-                    key={g.value}
-                    onPress={() => setGender(isSelected ? '' : g.value)}
-                    style={[
-                      styles.genderChip,
-                      isSelected && styles.genderChipSelected,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.genderChipText,
-                        isSelected && styles.genderChipTextSelected,
-                      ]}
-                    >
-                      {g.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
+          <Text style={styles.sectionHeader}>Civic District & Region</Text>
+          <Text style={styles.sectionSubtext}>
+            Assigns your contributions to your local municipal district and state leaderboard.
+          </Text>
 
           {/* State Picker */}
           <View style={styles.fieldGroup}>
@@ -716,21 +605,25 @@ export function ProfileEditor({
               style={styles.feedbackButton}
               onPress={() => setFeedbackOpen(true)}
             >
+              <Ionicons name="chatbox-ellipses-outline" size={16} color={theme.ink} style={{ marginRight: 8 }} />
               <Text style={styles.feedbackButtonText}>Send Feedback / Bug Report</Text>
             </Pressable>
           )}
 
           {!isInitialSetup && (
-            <View style={styles.footerLinks}>
-              <Pressable onPress={onLogout} style={styles.footerLinkButton}>
-                <Text style={styles.logoutText}>Log Out</Text>
-              </Pressable>
+            <View style={styles.accountZone}>
+              <View style={styles.accountDivider} />
+              <View style={styles.footerLinks}>
+                <Pressable onPress={onLogout} style={styles.footerLinkButton} hitSlop={10}>
+                  <Text style={styles.logoutText}>Log Out</Text>
+                </Pressable>
 
-              <Text style={styles.footerSeparator}>•</Text>
+                <Text style={styles.footerSeparator}>·</Text>
 
-              <Pressable onPress={confirmDelete} style={styles.footerLinkButton}>
-                <Text style={styles.deleteText}>Delete Account</Text>
-              </Pressable>
+                <Pressable onPress={confirmDelete} style={styles.footerLinkButton} hitSlop={10}>
+                  <Text style={styles.deleteText}>Delete Account</Text>
+                </Pressable>
+              </View>
             </View>
           )}
         </View>
@@ -896,6 +789,12 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: theme.saffron,
     marginBottom: 2,
+  },
+  sectionSubtext: {
+    fontSize: 12,
+    color: theme.ink2,
+    lineHeight: 16,
+    marginBottom: 6,
   },
   fieldGroup: {
     gap: 6,
@@ -1239,11 +1138,23 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
+    flexDirection: 'row',
   },
   feedbackButtonText: {
     color: theme.ink,
     fontSize: 14,
     fontWeight: '700',
+  },
+  accountZone: {
+    width: '100%',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  accountDivider: {
+    width: '100%',
+    height: 1,
+    backgroundColor: theme.line,
+    marginBottom: 12,
   },
   footerLinks: {
     flexDirection: 'row',

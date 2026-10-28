@@ -157,9 +157,14 @@ export class JourneyRecorder {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') return false;
       if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
-        const notification = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-        if (notification !== PermissionsAndroid.RESULTS.GRANTED) return false;
+        try {
+          await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+        } catch {}
       }
+      // Request background location so autopilot tracking continues seamlessly with screen locked
+      try {
+        await Location.requestBackgroundPermissionsAsync();
+      } catch {}
       return true;
     } catch {
       return false;

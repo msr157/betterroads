@@ -18,10 +18,63 @@ export type ReleaseItem = {
 
 export const RELEASES: ReleaseItem[] = [
   {
+    version: '1.5.8',
+    tag: 'v1.5.8',
+    date: '28 October 2026',
+    isLatest: true,
+    title: 'Autopilot Hands-Free Recording, Uncluttered UI & Sovereign Privacy',
+    summary:
+      'Autopilot drive detection is now active by default with background location support, the onboarding header is clean and spacious, admin UUID roadblocks are removed for all vehicle classes, and intrusive profile demographics are eliminated to protect contributor privacy.',
+    apkUrl: '/downloads/BetterRoads.apk',
+    apkSize: '39.6 MB',
+    sections: [
+      {
+        category: 'Zero-Click Autopilot & Sensing',
+        items: [
+          {
+            title: 'Autopilot active by default',
+            description:
+              'BetterRoads automatically senses when you begin driving (>8 km/h), records road quality in the background, and uploads upon parking without requiring manual start.',
+          },
+          {
+            title: 'Background location permission integration',
+            description:
+              'Explicit background location requests ensure Android battery optimizations do not terminate recording sessions while the phone is locked.',
+          },
+          {
+            title: 'Universal vehicle access',
+            description:
+              'Removed administrative UUID restrictions and collection mode toggles; all vehicle types record freely using standard feature extraction.',
+          },
+        ],
+      },
+      {
+        category: 'User Experience & Sovereign Identity',
+        items: [
+          {
+            title: 'Clean onboarding navigation',
+            description:
+              'Removed cluttered top-bar social icons next to Sign In, providing clean breathing room and crisp hit targets.',
+          },
+          {
+            title: 'Sovereign privacy & profile refinement',
+            description:
+              'Eliminated invasive demographic questionnaires (Date of Birth, Gender); streamlined profile to municipal district allocation and algorithmic handles.',
+          },
+          {
+            title: 'Direct dashboard onboarding',
+            description:
+              'Newly authenticated users immediately enter the interactive map and autopilot dashboard without being trapped in mandatory multi-step profile wizards.',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '1.5.7',
     tag: 'v1.5.7',
     date: '28 October 2026',
-    isLatest: true,
+    isLatest: false,
     title: 'Public Map Bridge, Field GPS Hardening & Border Compliance',
     summary:
       'Collection journeys now update the public map without relying only on dual-upload, urban GPS scoring is more forgiving, auto-stop waits through traffic lights, recording journals are never wiped silently, email OTPs are single-use, and OpenFreeMap borders stay hidden under the official India outline.',
