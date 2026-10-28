@@ -35,6 +35,9 @@ importers:
       hono:
         specifier: ^4.7.11
         version: 4.12.27
+      jose:
+        specifier: ^6.2.13
+        version: 6.2.13
       nodemailer:
         specifier: ^10.2.1
         version: 10.2.1
@@ -70,8 +73,13 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  packages/design-tokens: {}
+
   website:
     dependencies:
+      '@betterroads/design-tokens':
+        specifier: workspace:*
+        version: link:../packages/design-tokens
       '@gsap/react':
         specifier: ^2.1.2
         version: 2.1.2(gsap@3.15.0)(react@19.2.7)
@@ -1425,6 +1433,9 @@ packages:
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
+
+  jose@6.2.13:
+    resolution: {integrity: sha512-7TIg10ZE1x82YediN+lcrPNvGMKge9yFHQD+Qho/b8y2adfugU3AsvvHfxV0fzyFllT6l9xCjf4RWY9g/Z9PJQ==}
 
   json-stringify-pretty-compact@4.0.0:
     resolution: {integrity: sha512-3CNZ2DnrpByG9Nqj6Xo8vqbjT4F6N+tb4Gb28ESAZjYZ5yqvmc56J+/kuIwkaAMOyblTQhUW7PxMkUb8Q36N3Q==}
@@ -2827,6 +2838,8 @@ snapshots:
   isarray@2.0.5: {}
 
   jiti@2.7.0: {}
+
+  jose@6.2.13: {}
 
   json-stringify-pretty-compact@4.0.0: {}
 

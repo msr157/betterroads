@@ -19,10 +19,19 @@ import { feedbackRateLimitMiddleware } from '../middleware/rateLimit.js';
 
 const router = new Hono();
 
-const CACHE = { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' };
+const CACHE = {
+  'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+  'Cache-Tag': 'betterroads-public-map',
+};
 
-/** Max segments / events returned per request — client should zoom in. */
-const MAX_ROWS = 5_000;
+/** Max segments / events returned per request — client should zoom in. Soft raise with cursor. */
+const MAX_ROWS = 12_000;
+const DEFAULT_ROWS = 8_000;
+
+function rowLimit(requested?: number): number {
+  if (requested == null || Number.isNaN(requested)) return DEFAULT_ROWS;
+  return Math.min(MAX_ROWS, Math.max(100, Math.floor(requested)));
+}
 
 const bboxSchema = {
   minLat: z.coerce.number().min(-90).max(90),
@@ -39,16 +48,26 @@ const dayString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD.'
 
 router.get(
   '/roads',
-  zValidator('query', z.object({ ...bboxSchema, at: dayString.optional() })),
+  zValidator('query', z.object({
+    ...bboxSchema,
+    at: dayString.optional(),
+    limit: z.coerce.number().int().optional(),
+    cursor: z.string().trim().min(1).max(200).optional(),
+  })),
   async (c) => {
-    const { at, ...requested } = c.req.valid('query');
+    const { at, limit: rawLimit, cursor, ...requested } = c.req.valid('query');
+    const limit = rowLimit(rawLimit);
 
     // India-only product: queries outside India return an empty (valid) result.
     const bbox = clampBboxToIndia(requested);
-    if (!bbox) return c.json({ ok: true, at: at ?? null, segments: [] }, 200, CACHE);
+    if (!bbox) {
+      return c.json({ ok: true, at: at ?? null, segments: [], truncated: false, nextCursor: null }, 200, CACHE);
+    }
     const { minLat, maxLat, minLon, maxLon } = bbox;
 
     try {
+      const afterCursor = cursor ? sql`AND s.segment_key > ${cursor}` : sql``;
+      const afterCursorFlat = cursor ? sql`AND segment_key > ${cursor}` : sql``;
       const rows = at
         ? // Historical view: latest snapshot per segment on or before `at`.
           await db.execute(sql`
@@ -73,7 +92,9 @@ router.get(
             ) snap ON true
             WHERE s.center_lat BETWEEN ${minLat} AND ${maxLat}
               AND s.center_lon BETWEEN ${minLon} AND ${maxLon}
-            LIMIT ${MAX_ROWS}
+              ${afterCursor}
+            ORDER BY s.segment_key
+            LIMIT ${limit}
           `)
         : // Current view: the running aggregate on road_segments.
           await db.execute(sql`
@@ -88,10 +109,15 @@ router.get(
             FROM road_segments
             WHERE center_lat BETWEEN ${minLat} AND ${maxLat}
               AND center_lon BETWEEN ${minLon} AND ${maxLon}
-            LIMIT ${MAX_ROWS}
+              ${afterCursorFlat}
+            ORDER BY segment_key
+            LIMIT ${limit}
           `);
 
-      return c.json({ ok: true, at: at ?? null, segments: rows }, 200, CACHE);
+      const list = rows as unknown as Array<{ segmentKey: string }>;
+      const truncated = list.length === limit;
+      const nextCursor = truncated ? list[list.length - 1]?.segmentKey ?? null : null;
+      return c.json({ ok: true, at: at ?? null, segments: rows, truncated, nextCursor }, 200, CACHE);
     } catch (err) {
       console.error('[public/roads] query error:', err);
       return c.json({ ok: false, error: 'Failed to load road data.' }, 500);

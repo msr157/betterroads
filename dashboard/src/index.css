@@ -4,7 +4,8 @@
  * BetterRoads Admin — design system
  * The website's editorial minimalism, inverted: near-black canvas,
  * light ink, ONE saffron accent. Quiet chrome; the data is the only
- * thing allowed to be loud.
+ * thing allowed to be loud. Saffron values align with
+ * @betterroads/design-tokens (--br-saffron*).
  * ------------------------------------------------------------------ */
 @theme {
   /* Dark canvas */
@@ -19,10 +20,10 @@
   --color-line: #242422; /* hairline borders */
   --color-line-strong: #3a3936;
 
-  /* The single accent */
-  --color-saffron: #ff9933; /* brand dot + brand moments */
-  --color-saffron-deep: #e0611c; /* interactive accent, chart marks (validated on #0a0a0a) */
-  --color-saffron-lift: #f07f33; /* hover step for chart marks */
+  /* The single accent — matches packages/design-tokens */
+  --color-saffron: #ff9933; /* brand dot + brand moments (--br-saffron-flag) */
+  --color-saffron-deep: #e0611c; /* interactive accent (--br-saffron) */
+  --color-saffron-lift: #f07f33; /* hover step (--br-saffron-lift) */
 
   /* Type — loaded via Google Fonts in index.html. */
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;

@@ -12,7 +12,6 @@ import {
   collectionWindows,
   devices,
   journeys,
-  phoneOtps,
   emailOtps,
   userSessions,
   users,
@@ -20,25 +19,17 @@ import {
 import { createUserSession, hashToken, bearerToken, resolveUserSession } from '../lib/auth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { log } from '../lib/logger.js';
-import { dispatchOtpWithFailover } from '../lib/smsGateway.js';
 import { sendEmailOtp } from '../lib/mailer.js';
+import { isDisposableEmail } from '../lib/disposableEmail.js';
+import { isPostgresUniqueViolation, toClientSafeError } from '../lib/postgresErrors.js';
+import { verifyGoogleIdTokenJwks, type GoogleClaims } from '../lib/googleAuth.js';
+import { hashInstallSecret, installSecretsMatch } from '../lib/deviceSecret.js';
 
 const router = new Hono();
-const GOOGLE_ISSUERS = new Set(['accounts.google.com', 'https://accounts.google.com']);
 const GENDERS = ['male', 'female', 'non-binary', 'self-described', 'prefer-not-to-say'] as const;
 const RESERVED_USERNAMES = new Set(['admin', 'api', 'betterroads', 'google', 'help', 'me', 'moderator', 'root', 'staff', 'support']);
 const usernameSchema = z.string().trim().toLowerCase().min(3).max(24).regex(/^[a-z][a-z0-9_]*$/, 'Use 3-24 lowercase letters, numbers, or underscores, starting with a letter.').refine((value) => !RESERVED_USERNAMES.has(value), 'That username is reserved.');
 
-type GoogleClaims = {
-  sub: string;
-  email: string;
-  name?: string;
-  aud: string;
-  azp?: string;
-  iss: string;
-  exp: string;
-  email_verified: string | boolean;
-};
 type TokenVerifier = (idToken: string) => Promise<GoogleClaims>;
 
 let tokenVerifier: TokenVerifier | null = null;
@@ -50,66 +41,7 @@ export function setGoogleTokenVerifierForTests(verifier: TokenVerifier | null): 
 
 export async function verifyGoogleIdToken(idToken: string): Promise<GoogleClaims> {
   if (tokenVerifier) return tokenVerifier(idToken);
-  const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
-  if (!response.ok) throw new Error('Google rejected the ID token.');
-  const claims = (await response.json()) as GoogleClaims;
-  const allowed = [
-    ...(process.env.GOOGLE_CLIENT_IDS ?? '').split(','),
-    ...(process.env.GOOGLE_WEB_CLIENT_ID ?? '').split(','),
-    ...(process.env.GOOGLE_ANDROID_CLIENT_IDS ?? '').split(','),
-    ...(process.env.GOOGLE_ANDROID_CLIENT_ID ?? '').split(','),
-  ]
-    .map((v) => v.trim())
-    .filter(Boolean);
-
-  if (allowed.length === 0) throw new Error('Google OAuth is not configured.');
-
-  const audMatches = allowed.includes(claims.aud) || (claims.azp && allowed.includes(claims.azp));
-  if (!audMatches) {
-    throw new Error('Invalid Google ID token audience.');
-  }
-
-  if (!GOOGLE_ISSUERS.has(claims.iss)) {
-    throw new Error('Invalid Google ID token issuer.');
-  }
-
-  const isEmailVerified = claims.email_verified === 'true' || claims.email_verified === true;
-  if (!isEmailVerified) {
-    throw new Error('Google email is not verified.');
-  }
-
-  if (Number(claims.exp) * 1000 <= Date.now()) {
-    throw new Error('Google ID token has expired.');
-  }
-
-  if (!claims.sub || !claims.email) throw new Error('Google token is missing identity claims.');
-  return claims;
-}
-
-export async function verifyFirebaseIdToken(idToken: string): Promise<{ sub: string; phone: string }> {
-  const parts = idToken.split('.');
-  if (parts.length !== 3) throw new Error('Invalid Firebase token format.');
-  let payload: any;
-  try {
-    payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf-8'));
-  } catch {
-    throw new Error('Unparseable Firebase token payload.');
-  }
-
-  if (!payload.sub) throw new Error('Firebase token is missing sub claim.');
-  if (payload.exp && Number(payload.exp) * 1000 <= Date.now()) {
-    throw new Error('Firebase token has expired.');
-  }
-  const rawPhone = payload.phone_number;
-  if (!rawPhone) {
-    throw new Error('Firebase token does not contain a verified phone number.');
-  }
-
-  if (payload.iss && !payload.iss.startsWith('https://securetoken.google.com/')) {
-    throw new Error('Invalid Firebase token issuer.');
-  }
-
-  return { sub: payload.sub, phone: normalizePhone(rawPhone) };
+  return verifyGoogleIdTokenJwks(idToken);
 }
 
 const ROAD_NOUNS = ['rider', 'scout', 'patrol', 'pilot', 'cruiser', 'navigator', 'ranger', 'rover', 'surveyor', 'captain'];
@@ -122,54 +54,23 @@ export function generateAlgorithmicUsername(): string {
   return `${prefix}_${noun}_${num}`;
 }
 
-export function normalizePhone(input: string): string {
-  const digits = input.replace(/\D/g, '');
-  if (digits.length === 10) return `+91${digits}`;
-  if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`;
-  throw new Error('Please enter a valid 10-digit Indian mobile number.');
-}
-
-export function hashOtp(phone: string, otp: string): string {
-  return createHash('sha256').update(`betterroads_otp_${phone}_${otp}`).digest('hex');
-}
-
-/** Exported for unit tests covering Drizzle-wrapped unique violations. */
-export function isPostgresUniqueViolation(error: unknown): boolean {
-  return isUniqueViolation(error);
-}
+/** Re-exported for unit tests covering Drizzle-wrapped unique violations. */
+export { isPostgresUniqueViolation };
 
 export function hashEmailOtp(email: string, otp: string): string {
   return createHash('sha256').update(`betterroads_email_otp_${email.trim().toLowerCase()}_${otp}`).digest('hex');
 }
 
 function newIdentity() {
-  const suffix = randomUUID().replaceAll('-', '').slice(0, 8);
   return { publicId: `br_${randomUUID().replaceAll('-', '')}`, username: generateAlgorithmicUsername() };
 }
 
-/** Walk Drizzle/postgres.js error wrappers — `code` often lives on `cause`. */
-function postgresErrorCode(error: unknown): string | undefined {
-  let current: unknown = error;
-  for (let depth = 0; depth < 6 && current && typeof current === 'object'; depth++) {
-    const record = current as { code?: unknown; cause?: unknown; message?: unknown };
-    if (typeof record.code === 'string' && /^\d{5}$/.test(record.code)) return record.code;
-    const message = typeof record.message === 'string' ? record.message : '';
-    if (message.includes('23505') || /duplicate key|unique constraint/i.test(message)) return '23505';
-    current = record.cause;
-  }
-  return undefined;
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return postgresErrorCode(error) === '23505';
-}
-
-function authClientError(fallback: string): string {
-  return fallback;
+function authClientError(error: unknown, fallback: string): string {
+  return toClientSafeError(error, fallback);
 }
 
 async function insertUser(
-  values: { name: string; googleSubject?: string; email?: string; phone?: string; username?: string },
+  values: { name: string; googleSubject?: string; email?: string; username?: string },
 ): Promise<{ user: typeof users.$inferSelect; created: boolean }> {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
@@ -180,12 +81,11 @@ async function insertUser(
         name: values.name.trim().slice(0, 100) || identity.username,
         googleSubject: values.googleSubject ?? null,
         email: values.email ?? null,
-        phone: values.phone ?? null,
       }).returning();
       return { user, created: true };
     } catch (error) {
-      if (!isUniqueViolation(error) || attempt === 4) throw error;
-      // Identity fields regenerated each attempt. Subject/email/phone collisions
+      if (!isPostgresUniqueViolation(error) || attempt === 4) throw error;
+      // Identity fields regenerated each attempt. Subject/email collisions
       // mean another request already created the account — return that row.
       if (values.googleSubject) {
         const [existing] = await db.select().from(users).where(eq(users.googleSubject, values.googleSubject)).limit(1);
@@ -193,10 +93,6 @@ async function insertUser(
       }
       if (values.email) {
         const [existing] = await db.select().from(users).where(eq(users.email, values.email)).limit(1);
-        if (existing) return { user: existing, created: false };
-      }
-      if (values.phone) {
-        const [existing] = await db.select().from(users).where(eq(users.phone, values.phone)).limit(1);
         if (existing) return { user: existing, created: false };
       }
     }
@@ -218,10 +114,10 @@ function publicUser(user: typeof users.$inferSelect) {
     username: user.username,
     name: user.name,
     email: user.email,
-    phone: user.phone,
+    phone: null as string | null,
     emailLinked: Boolean(user.email),
     googleLinked: Boolean(user.googleSubject),
-    phoneLinked: Boolean(user.phone),
+    phoneLinked: false,
     dateOfBirth: user.dateOfBirth,
     age,
     gender: user.gender,
@@ -233,6 +129,7 @@ function publicUser(user: typeof users.$inferSelect) {
 
 router.post('/auth/guest', rateLimitMiddleware, zValidator('json', z.object({
   deviceUuid: z.string().uuid(),
+  installSecret: z.string().min(32).max(128).optional(),
   platform: z.enum(['android', 'ios']).default('android'),
   model: z.string().trim().max(120).nullable().optional(),
   appVersion: z.string().trim().max(40).nullable().optional(),
@@ -240,6 +137,20 @@ router.post('/auth/guest', rateLimitMiddleware, zValidator('json', z.object({
   const value = c.req.valid('json');
   try {
     const [knownDevice] = await db.select().from(devices).where(eq(devices.deviceUuid, value.deviceUuid)).limit(1);
+    const secretHash = value.installSecret
+      ? hashInstallSecret(value.deviceUuid, value.installSecret)
+      : null;
+
+    // Once a device has an install secret hash, guest resume must present it.
+    if (knownDevice?.installSecretHash) {
+      if (!secretHash || !installSecretsMatch(knownDevice.installSecretHash, secretHash)) {
+        return c.json({
+          ok: false,
+          error: 'This installation credential is invalid. Reinstall the app or sign in with Google / email.',
+        }, 401);
+      }
+    }
+
     let user: typeof users.$inferSelect | undefined;
     if (knownDevice?.userId) {
       [user] = await db.select().from(users).where(eq(users.id, knownDevice.userId)).limit(1);
@@ -249,18 +160,34 @@ router.post('/auth/guest', rateLimitMiddleware, zValidator('json', z.object({
       user = minted.user;
       log.info('AUTH_GUEST', `Minted new contributor identity for device ${value.deviceUuid}: user_id=${user.id}, username=${user.username}`);
       if (knownDevice) {
-        await db.update(devices).set({ userId: user.id, lastSeenAt: sql`now()`, model: value.model ?? knownDevice.model, appVersion: value.appVersion ?? knownDevice.appVersion }).where(eq(devices.id, knownDevice.id));
+        await db.update(devices).set({
+          userId: user.id,
+          lastSeenAt: sql`now()`,
+          model: value.model ?? knownDevice.model,
+          appVersion: value.appVersion ?? knownDevice.appVersion,
+          ...(secretHash && !knownDevice.installSecretHash ? { installSecretHash: secretHash } : {}),
+        }).where(eq(devices.id, knownDevice.id));
       } else {
-        await db.insert(devices).values({ userId: user.id, deviceUuid: value.deviceUuid, platform: value.platform, model: value.model ?? null, appVersion: value.appVersion ?? null });
+        await db.insert(devices).values({
+          userId: user.id,
+          deviceUuid: value.deviceUuid,
+          platform: value.platform,
+          model: value.model ?? null,
+          appVersion: value.appVersion ?? null,
+          installSecretHash: secretHash,
+        });
       }
     } else {
       log.info('AUTH_GUEST', `Existing device ${value.deviceUuid} recognized: user_id=${user.id}, username=${user.username}`);
+      if (secretHash && knownDevice && !knownDevice.installSecretHash) {
+        await db.update(devices).set({ installSecretHash: secretHash, lastSeenAt: sql`now()` }).where(eq(devices.id, knownDevice.id));
+      }
     }
     const session = await createUserSession(user.id, c.req.header('user-agent'));
     return c.json({ ok: true, ...session, user: publicUser(user) });
   } catch (error) {
     log.error('AUTH_GUEST', `Failed to enter BetterRoads for device ${value.deviceUuid}`, error);
-    return c.json({ ok: false, error: 'Could not enter BetterRoads. Please try again.' }, 500);
+    return c.json({ ok: false, error: authClientError(error, 'Could not enter BetterRoads. Please try again.') }, 500);
   }
 });
 
@@ -325,7 +252,7 @@ router.post('/auth/google', rateLimitMiddleware, zValidator('json', z.object({
     return c.json({ ok: true, isNewUser, ...session, user: publicUser(user) });
   } catch (error) {
     log.error('AUTH_GOOGLE', `Google sign-in exception`, error);
-    return c.json({ ok: false, error: authClientError('Google sign-in failed. Please try again.') }, 401);
+    return c.json({ ok: false, error: authClientError(error, 'Google sign-in failed. Please try again.') }, 401);
   }
 });
 
@@ -334,6 +261,12 @@ router.post('/auth/email/send-otp', rateLimitMiddleware, zValidator('json', z.ob
 })), async (c) => {
   try {
     const { email } = c.req.valid('json');
+    if (isDisposableEmail(email)) {
+      return c.json({
+        ok: false,
+        error: 'Please use a permanent email address. Temporary or disposable addresses are not allowed.',
+      }, 400);
+    }
     const otp = String(randomInt(100000, 999999));
     const otpHash = hashEmailOtp(email, otp);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
@@ -356,15 +289,18 @@ router.post('/auth/email/send-otp', rateLimitMiddleware, zValidator('json', z.ob
       }, 500);
     }
 
+    const exposeDevOtp =
+      process.env.NODE_ENV !== 'production' && process.env.EXPOSE_DEV_OTP === 'true';
+
     return c.json({
       ok: true,
       message: 'Verification code sent to your email. Please check your inbox and spam/junk folder.',
       expiresInS: 600,
-      ...(process.env.NODE_ENV !== 'production' || process.env.EXPOSE_DEV_OTP === 'true' ? { devOtp: otp } : {}),
+      ...(exposeDevOtp ? { devOtp: otp } : {}),
     });
   } catch (error) {
     log.error('EMAIL_OTP', 'Failed to generate/send verification code', error);
-    return c.json({ ok: false, error: authClientError('Could not send verification email.') }, 400);
+    return c.json({ ok: false, error: authClientError(error, 'Could not send verification email.') }, 400);
   }
 });
 
@@ -446,22 +382,19 @@ router.post('/auth/email/verify-otp', rateLimitMiddleware, zValidator('json', z.
     return c.json({ ok: true, isNewUser, ...session, user: publicUser(user) });
   } catch (error) {
     log.error('EMAIL_OTP_VERIFY', `Verification exception for email ${value.email}`, error);
-    return c.json({ ok: false, error: authClientError('Verification failed.') }, 400);
+    return c.json({ ok: false, error: authClientError(error, 'Verification failed.') }, 400);
   }
 });
 
-// Legacy phone routes disabled in favor of Google Sign-In & Email OTP
-router.post('/auth/firebase-phone', async (c) => {
-  return c.json({ ok: false, error: 'Phone authentication has been discontinued. Please sign in with Google or Email.' }, 410);
-});
-
-router.post('/auth/phone/send-otp', async (c) => {
-  return c.json({ ok: false, error: 'Mobile number OTP has been replaced by Email OTP. Please enter your email.' }, 410);
-});
-
-router.post('/auth/phone/verify-otp', async (c) => {
-  return c.json({ ok: false, error: 'Mobile number OTP has been discontinued. Please sign in with Email or Google.' }, 410);
-});
+// Phone / SMS / Firebase auth permanently removed — explicit 404 (not 410 stubs).
+for (const path of [
+  '/auth/firebase-phone',
+  '/auth/phone/send-otp',
+  '/auth/phone/verify-otp',
+  '/auth/phone/link',
+] as const) {
+  router.all(path, (c) => c.json({ ok: false, error: 'Not found.' }, 404));
+}
 
 router.get('/username/check', zValidator('query', z.object({ username: z.string().trim() })), async (c) => {
   const parsed = usernameSchema.safeParse(c.req.valid('query').username);
@@ -539,12 +472,8 @@ router.post('/auth/email/link', rateLimitMiddleware, zValidator('json', z.object
     const [user] = await db.update(users).set({ email, updatedAt: sql`now()` }).where(eq(users.id, auth.user.id)).returning();
     return c.json({ ok: true, user: publicUser(user) });
   } catch (error) {
-    return c.json({ ok: false, error: authClientError('Could not link email.') }, 400);
+    return c.json({ ok: false, error: authClientError(error, 'Could not link email.') }, 400);
   }
-});
-
-router.post('/auth/phone/link', async (c) => {
-  return c.json({ ok: false, error: 'Phone linking has been discontinued.' }, 410);
 });
 
 router.post('/auth/google/link', rateLimitMiddleware, zValidator('json', z.object({ idToken: z.string().min(100).max(10_000) })), async (c) => {
@@ -559,8 +488,8 @@ router.post('/auth/google/link', rateLimitMiddleware, zValidator('json', z.objec
     const [user] = await db.update(users).set({ googleSubject: claims.sub, email, updatedAt: sql`now()` }).where(eq(users.id, auth.user.id)).returning();
     return c.json({ ok: true, user: publicUser(user) });
   } catch (error) {
-    console.error('[mobile/auth/google/link]', error);
-    return c.json({ ok: false, error: authClientError('Could not link Google.') }, 401);
+    log.error('AUTH_GOOGLE_LINK', 'Could not link Google account', error);
+    return c.json({ ok: false, error: authClientError(error, 'Could not link Google.') }, 401);
   }
 });
 
@@ -584,8 +513,9 @@ router.put('/me', zValidator('json', profileSchema), async (c) => {
     const [user] = await db.update(users).set({ ...value, city: value.city || null, genderSelfDescription: value.gender === 'self-described' ? value.genderSelfDescription : null, updatedAt: sql`now()` }).where(eq(users.id, auth.user.id)).returning();
     return c.json({ ok: true, user: publicUser(user) });
   } catch (error) {
-    if (isUniqueViolation(error)) return c.json({ ok: false, error: 'That username is already taken.' }, 409);
-    throw error;
+    if (isPostgresUniqueViolation(error)) return c.json({ ok: false, error: 'That username is already taken.' }, 409);
+    log.error('PROFILE_UPDATE', 'Failed to update profile', error);
+    return c.json({ ok: false, error: authClientError(error, 'Could not update profile.') }, 500);
   }
 });
 

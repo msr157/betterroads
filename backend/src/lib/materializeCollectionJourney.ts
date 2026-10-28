@@ -6,6 +6,10 @@
  * Candidate windows are mapped to provisional BUMP/POTHOLE events using
  * dynamicMagnitude.rms only — they are sensor anomalies, not labeled defects.
  * Segments get RQI from candidate density along the accepted GPS path.
+ *
+ * This path never reads model_registry. EXPERIMENT / TRAINING stages must not
+ * paint the public map (see modelPaintGuard.ts). AI Nightcrawler rebuilds stay
+ * in research tables until an approved promotion path exists.
  */
 import { and, between, eq, sql } from 'drizzle-orm';
 import type { z } from 'zod';
@@ -266,6 +270,8 @@ export async function materializeCollectionJourney(
     detectionAlgorithmVersion: 'collection-v3-materialize-v1',
     movingDurationS,
     stationaryDurationS: Math.max(0, durationS - movingDurationS),
+    pipelineSource: 'COLLECTION_V3',
+    materializedFromSessionId: journeyId,
   });
   await tx.insert(journeyRaw).values({ journeyId, payload: travelPayload });
 

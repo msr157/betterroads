@@ -260,6 +260,119 @@ async function searchFieldUnits(district: string, rawNh: string, state: string) 
   }
 }
 
+/**
+ * Optional GeoJSON overlay for mapped OSM ways that already have geometry.
+ * Schedule (MoRTH) rows have no geometry — never invent polylines for them.
+ */
+router.get(
+  '/roads.geojson',
+  zValidator('query', z.object({
+    nh: z.string().trim().max(120).optional(),
+    state: z.string().trim().max(80).optional(),
+    bbox: z.string().trim().max(120).optional(),
+    limit: z.coerce.number().int().min(1).max(500).optional(),
+  })),
+  async (c) => {
+    const query = c.req.valid('query');
+    const rawNh = query.nh?.trim() ?? '';
+    const nh = rawNh ? normalizeNhQuery(rawNh) : '';
+    const state = (query.state?.trim() ?? '').replace(/[%_\\]/g, '');
+    const limit = query.limit ?? 80;
+    let bboxFilter = sql`TRUE`;
+    if (query.bbox) {
+      const parts = query.bbox.split(',').map(Number);
+      if (parts.length === 4 && parts.every((n) => Number.isFinite(n))) {
+        const [minLon, minLat, maxLon, maxLat] = parts;
+        bboxFilter = sql`
+          bbox_min_lat IS NOT NULL
+          AND bbox_max_lat >= ${minLat}
+          AND bbox_min_lat <= ${maxLat}
+          AND bbox_max_lon >= ${minLon}
+          AND bbox_min_lon <= ${maxLon}
+        `;
+      }
+    }
+
+    try {
+      const rows = await db.execute(sql`
+        SELECT id,
+               osm_id AS "osmId",
+               name,
+               ref,
+               highway_class AS "highwayClass",
+               state_ut AS "stateUt",
+               source_url AS "sourceUrl",
+               geometry
+        FROM reference.roads
+        WHERE geometry IS NOT NULL
+          AND (${nh} = '' OR (
+            ref ILIKE ${'%NH' + nh + '%'}
+            OR ref ILIKE ${'%NH-' + nh + '%'}
+            OR upper(replace(replace(coalesce(ref, ''), '-', ''), ' ', '')) LIKE ${'%' + nh + '%'}
+          ))
+          AND (${state} = '' OR state_ut ILIKE ${'%' + state + '%'})
+          AND (${rawNh === '' || isHighwayNumber(rawNh)} OR name ILIKE ${'%' + rawNh.replace(/[%_\\]/g, '') + '%'} OR ref ILIKE ${'%' + rawNh.replace(/[%_\\]/g, '') + '%'})
+          AND ${bboxFilter}
+        ORDER BY osm_id
+        LIMIT ${limit}
+      `) as unknown as Array<{
+        id: string;
+        osmId: number;
+        name: string | null;
+        ref: string | null;
+        highwayClass: string | null;
+        stateUt: string | null;
+        sourceUrl: string | null;
+        geometry: { type: string; coordinates: unknown };
+      }>;
+
+      const features = rows.map((row) => ({
+        type: 'Feature' as const,
+        properties: {
+          id: row.id,
+          osmId: row.osmId,
+          name: row.name,
+          ref: row.ref,
+          highwayClass: row.highwayClass,
+          stateUt: row.stateUt,
+          sourceUrl: row.sourceUrl,
+          kind: 'mapped',
+          attribution: '© OpenStreetMap contributors — not an official maintenance assignment',
+        },
+        geometry: row.geometry,
+      }));
+
+      return c.json({
+        ok: true,
+        type: 'FeatureCollection',
+        features,
+        geometryAvailable: features.length > 0,
+        disclaimer: AUTHORITY_DISCLAIMER,
+        conflictNote:
+          'Authority / OSM overlays never replace citizen RQI paint. When both are visible, RQI is evidence from accepted journeys; dashed amber is mapped reference only.',
+        mapSource: {
+          id: OSM_INDIA_SOURCE.id,
+          title: OSM_INDIA_SOURCE.title,
+          publisher: OSM_INDIA_SOURCE.publisher,
+          url: OSM_INDIA_SOURCE.url,
+          pageUrl: OSM_INDIA_SOURCE.pageUrl,
+          asOf: OSM_INDIA_SOURCE.asOf,
+        },
+      }, 200, CACHE);
+    } catch (error) {
+      console.error('[reference] roads.geojson', error);
+      return c.json({
+        ok: false,
+        type: 'FeatureCollection',
+        features: [],
+        geometryAvailable: false,
+        disclaimer: AUTHORITY_DISCLAIMER,
+        error: 'Authority geometry is not loaded yet.',
+      }, 503);
+    }
+  },
+);
+
 async function mappedRoads(raw: string, nh: string, state: string, district: string) {
   const name = raw.replace(/[%_\\]/g, '');
   if (name.length < 2 && !district) return [];

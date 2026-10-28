@@ -4,3 +4,4 @@
 packages:
   - "website"
   - "backend"
+  - "packages/design-tokens"

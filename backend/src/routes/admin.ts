@@ -6,13 +6,14 @@ import { createHash } from 'crypto';
 import { db } from '../db/index.js';
 import {
   administrators, adminSessions, collectionLabels, collectionMarkers, collectionWindows, contractors, devices, journeys,
-  researchDevices, researchRoutes, researchSites, roadContracts, waitlistSignups, feedbacks,
+  nightcrawlerRuns, researchDevices, researchRoutes, researchSites, roadContracts, waitlistSignups, feedbacks,
 } from '../db/schema.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { nearestCity } from '../lib/india.js';
 import { bearerToken, createAdminSession, hashPassword, hashToken, resolveAdminSession, verifyPassword } from '../lib/auth.js';
 import { parseCsv } from '../lib/csv.js';
 import { resolveLabelConsensus } from '../lib/labelConsensus.js';
+import { latestNightcrawlerRun, mapFreshnessSetting } from '../lib/nightcrawler.js';
 
 /**
  * Internal admin API — read-only stats + tables for the BetterRoads
@@ -417,8 +418,127 @@ router.get('/alerts', async (c) => {
     UNION ALL SELECT json_build_object('kind','new-device','count',count(*),'message','New devices in the last 24 hours') FROM devices WHERE first_seen_at >= now() - interval '24 hours'
     UNION ALL SELECT json_build_object('kind','ingestion-health','count',CASE WHEN count(*)=0 THEN 1 ELSE 0 END,'message',CASE WHEN count(*)=0 THEN 'No journeys received in the last hour' ELSE 'Ingestion active in the last hour' END) FROM journeys WHERE received_at >= now() - interval '1 hour'
     UNION ALL SELECT json_build_object('kind','waitlist-milestone','count',CASE WHEN count(*) >= 100 THEN floor(count(*) / 100)::int ELSE 0 END,'message',CASE WHEN count(*) >= 100 THEN concat(floor(count(*) / 100)::int * 100, '-signup milestone reached') ELSE 'Next waitlist milestone is 100 signups' END) FROM waitlist_signups
+    UNION ALL SELECT json_build_object(
+      'kind','materialize-gap',
+      'count', count(*)::int,
+      'message', CASE WHEN count(*)=0 THEN 'No STANDARD RECEIVED collections missing map journeys'
+                     ELSE concat(count(*)::int, ' STANDARD RECEIVED collection(s) without accepted journey') END
+    ) FROM collection_sessions cs
+      WHERE cs.upload_state = 'COMPLETE'
+        AND cs.quality_status = 'RECEIVED'
+        AND cs.mode = 'STANDARD'
+        AND NOT EXISTS (
+          SELECT 1 FROM journeys j
+          WHERE j.id = cs.id AND j.accepted_at IS NOT NULL
+        )
+    UNION ALL SELECT json_build_object(
+      'kind','map-stale',
+      'count', CASE WHEN max(accepted_at) IS NULL OR max(accepted_at) < now() - make_interval(hours => coalesce(
+          (SELECT NULLIF(value, '')::int FROM app_settings WHERE key = 'map_freshness_sla_hours'), 36)) THEN 1 ELSE 0 END,
+      'message', CASE WHEN max(accepted_at) IS NULL THEN 'No accepted journeys on the public map yet'
+                     WHEN max(accepted_at) < now() - make_interval(hours => coalesce(
+                       (SELECT NULLIF(value, '')::int FROM app_settings WHERE key = 'map_freshness_sla_hours'), 36))
+                       THEN concat('No accepted journey within map freshness SLO (', coalesce(
+                         (SELECT NULLIF(value, '')::int FROM app_settings WHERE key = 'map_freshness_sla_hours'), 36), 'h)')
+                     ELSE 'Public map accepted journeys are fresh' END
+    ) FROM journeys
+    UNION ALL SELECT json_build_object(
+      'kind','nightcrawler-failed',
+      'count', CASE
+        WHEN (SELECT id FROM nightcrawler_runs ORDER BY started_at DESC LIMIT 1) IS NULL THEN 1
+        WHEN (SELECT status FROM nightcrawler_runs ORDER BY started_at DESC LIMIT 1) = 'FAILED' THEN 1
+        WHEN (SELECT status FROM nightcrawler_runs ORDER BY started_at DESC LIMIT 1) = 'RUNNING'
+          AND (SELECT started_at FROM nightcrawler_runs ORDER BY started_at DESC LIMIT 1) < now() - make_interval(hours => coalesce(
+            (SELECT NULLIF(value, '')::int FROM app_settings WHERE key = 'nightcrawler_stuck_hours'), 2)) THEN 1
+        ELSE 0 END,
+      'message', CASE
+        WHEN (SELECT id FROM nightcrawler_runs ORDER BY started_at DESC LIMIT 1) IS NULL THEN 'Nightcrawler has never run'
+        WHEN (SELECT status FROM nightcrawler_runs ORDER BY started_at DESC LIMIT 1) = 'FAILED'
+          THEN coalesce((SELECT error FROM nightcrawler_runs ORDER BY started_at DESC LIMIT 1), 'Last Nightcrawler run failed')
+        WHEN (SELECT status FROM nightcrawler_runs ORDER BY started_at DESC LIMIT 1) = 'RUNNING'
+          AND (SELECT started_at FROM nightcrawler_runs ORDER BY started_at DESC LIMIT 1) < now() - make_interval(hours => coalesce(
+            (SELECT NULLIF(value, '')::int FROM app_settings WHERE key = 'nightcrawler_stuck_hours'), 2))
+          THEN concat('Nightcrawler run stuck >', coalesce(
+            (SELECT NULLIF(value, '')::int FROM app_settings WHERE key = 'nightcrawler_stuck_hours'), 2), 'h')
+        ELSE 'Last Nightcrawler run ok' END
+    )
+    UNION ALL SELECT json_build_object(
+      'kind','nightcrawler-stale',
+      'count', CASE
+        WHEN (SELECT max(finished_at) FROM nightcrawler_runs WHERE status = 'SUCCESS') IS NULL THEN 1
+        WHEN (SELECT max(finished_at) FROM nightcrawler_runs WHERE status = 'SUCCESS')
+          < now() - make_interval(hours => coalesce(
+            (SELECT NULLIF(value, '')::int FROM app_settings WHERE key = 'nightcrawler_max_age_hours'), 30)) THEN 1
+        ELSE 0 END,
+      'message', CASE
+        WHEN (SELECT max(finished_at) FROM nightcrawler_runs WHERE status = 'SUCCESS') IS NULL
+          THEN 'No successful Nightcrawler run recorded'
+        WHEN (SELECT max(finished_at) FROM nightcrawler_runs WHERE status = 'SUCCESS')
+          < now() - make_interval(hours => coalesce(
+            (SELECT NULLIF(value, '')::int FROM app_settings WHERE key = 'nightcrawler_max_age_hours'), 30))
+          THEN concat('Last successful Nightcrawler older than SLO (', coalesce(
+            (SELECT NULLIF(value, '')::int FROM app_settings WHERE key = 'nightcrawler_max_age_hours'), 30), 'h)')
+        ELSE 'Nightcrawler success age within SLO' END
+    )
+    UNION ALL SELECT json_build_object(
+      'kind','reference-sync-stale',
+      'count', CASE
+        WHEN (SELECT max(retrieved_at) FROM reference.sources) IS NULL THEN 1
+        WHEN (SELECT max(retrieved_at) FROM reference.sources)
+          < now() - make_interval(hours => coalesce(
+            (SELECT NULLIF(value, '')::int FROM app_settings WHERE key = 'reference_sync_max_age_hours'), 168)) THEN 1
+        ELSE 0 END,
+      'message', CASE
+        WHEN (SELECT max(retrieved_at) FROM reference.sources) IS NULL
+          THEN 'No reference.sources retrieval timestamps'
+        WHEN (SELECT max(retrieved_at) FROM reference.sources)
+          < now() - make_interval(hours => coalesce(
+            (SELECT NULLIF(value, '')::int FROM app_settings WHERE key = 'reference_sync_max_age_hours'), 168))
+          THEN concat('Reference sync older than SLO (', coalesce(
+            (SELECT NULLIF(value, '')::int FROM app_settings WHERE key = 'reference_sync_max_age_hours'), 168), 'h)')
+        ELSE 'Reference sync age within SLO' END
+    )
   `) as unknown as Array<{ alert: unknown }>;
   return c.json({ ok: true, generatedAt: new Date().toISOString(), alerts: rows.map((r) => r.alert) });
+});
+
+router.get('/nightcrawler', async (c) => {
+  const [latest, freshness, recent, sloRows] = await Promise.all([
+    latestNightcrawlerRun(),
+    mapFreshnessSetting(),
+    db.select().from(nightcrawlerRuns).orderBy(desc(nightcrawlerRuns.startedAt)).limit(10),
+    db.execute(sql`
+      SELECT key, value FROM app_settings
+      WHERE key IN (
+        'map_freshness_sla_hours',
+        'nightcrawler_max_age_hours',
+        'nightcrawler_stuck_hours',
+        'reference_sync_max_age_hours'
+      )
+    `),
+  ]);
+  const slo: Record<string, number> = {
+    mapFreshnessSlaHours: 36,
+    nightcrawlerMaxAgeHours: 30,
+    nightcrawlerStuckHours: 2,
+    referenceSyncMaxAgeHours: 168,
+  };
+  for (const row of sloRows as unknown as Array<{ key: string; value: string }>) {
+    const n = Number(row.value);
+    if (!Number.isFinite(n)) continue;
+    if (row.key === 'map_freshness_sla_hours') slo.mapFreshnessSlaHours = n;
+    if (row.key === 'nightcrawler_max_age_hours') slo.nightcrawlerMaxAgeHours = n;
+    if (row.key === 'nightcrawler_stuck_hours') slo.nightcrawlerStuckHours = n;
+    if (row.key === 'reference_sync_max_age_hours') slo.referenceSyncMaxAgeHours = n;
+  }
+  return c.json({
+    ok: true,
+    latest,
+    freshness,
+    recent,
+    slo,
+    osmMapMatchEnabled: process.env.OSM_MAP_MATCH_ENABLED === 'true',
+  });
 });
 
 const contractorSchema = z.object({ name: z.string().trim().min(1).max(160), registrationNumber: z.string().trim().max(100).nullable().optional(), contactName: z.string().trim().max(120).nullable().optional(), email: z.string().email().nullable().optional(), phone: z.string().trim().max(40).nullable().optional(), address: z.string().trim().max(500).nullable().optional() });

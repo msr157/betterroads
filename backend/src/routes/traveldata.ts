@@ -22,14 +22,32 @@ import { evaluateJourneyQuality } from '../lib/journeyQuality.js';
 import { log } from '../lib/logger.js';
 
 /**
- * POST /user/mobile/traveldata — the mobile app's single end-of-journey
- * upload. Contract doc: docs/api-contracts/traveldata.md (schemaVersion 1).
+ * POST /user/mobile/traveldata — LEGACY drain path only.
  *
- * A valid mobile bearer session is required. The device UUID remains the
- * installation identity, while account ownership comes only from the session.
+ * Canonical public-map ingest is collection v3 → materializeCollectionJourney.
+ * Supported APKs no longer dual-write traveldata. This route remains so offline
+ * queues from older installs can flush. Responses include Deprecation headers.
+ *
+ * Set TRAVELDATA_WRITES=deny to hard-reject new traveldata uploads (503).
  */
 
 const router = new Hono();
+
+router.use('/traveldata', async (c, next) => {
+  c.header('Deprecation', 'true');
+  c.header('Sunset', 'Sat, 28 Feb 2027 00:00:00 GMT');
+  c.header(
+    'Warning',
+    '299 betterroads "traveldata is deprecated; use collection v3 (STANDARD) which materializes to the public map"',
+  );
+  if (process.env.TRAVELDATA_WRITES === 'deny') {
+    return c.json({
+      ok: false,
+      error: 'Legacy traveldata uploads are disabled. Update the app to use collection v3.',
+    }, 410);
+  }
+  await next();
+});
 
 // ─── Backward-compatible contract (schemaVersion 1 | 2) ─────────────────────
 
@@ -270,6 +288,7 @@ router.post(
         detectionAlgorithmVersion: journey.detectionAlgorithmVersion ?? null,
         movingDurationS: journey.movingDurationS ?? null,
         stationaryDurationS: journey.stationaryDurationS ?? null,
+        pipelineSource: 'TRAVELDATA',
       });
 
       await tx.insert(journeyRaw).values({ journeyId: journey.id, payload });

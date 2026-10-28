@@ -58,17 +58,19 @@ export default function Privacy() {
         <p>
           The BetterRoads app measures road quality using your phone&apos;s sensors while you
           travel. On first entry we create a random contributor ID and unique username so
-          contributions can be attributed and sessions can be secured. An email address or Google
-          account is not required. If you later choose to link Google, we collect its subject
+          contributions can be attributed and sessions can be secured. Guest entry works without
+          email or Google. Optional Google sign-in or email OTP may be used to sync across devices.
+          Phone/SMS OTP is not used. If you later choose to link Google, we collect its subject
           identifier and verified email address. You may provide or edit your display name, date
           of birth, gender, city, and consent to appear on the public leaderboard. When you use it,
           we also collect:
         </p>
         <ul>
           <li>
-            <strong>Precise location (GPS)</strong> — recorded <em>only while a journey you have
-            started is in progress</em>, to map which roads you travelled and where road events
-            occurred. The app does not track your location in the background or between journeys;
+            <strong>Precise location (GPS)</strong> — recorded while a journey is in progress (manual
+            Start or optional Autopilot after you explicitly enable it), to map which roads you
+            travelled and where road events occurred. Autopilot may use background location only when
+            you turn it on; it is off by default;
           </li>
           <li>
             <strong>Motion sensor readings</strong> (accelerometer and gyroscope) — to detect

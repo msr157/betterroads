@@ -1,10 +1,12 @@
-import { useRef } from 'react';
+import { Suspense, lazy, useRef } from 'react';
 import { motion, type Variants } from 'framer-motion';
 import { SocialIcon } from '@/components/ui/SocialIcons';
-import RoadField from '@/components/landing/RoadField';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { SITE, SOCIALS, LEGAL } from '@/lib/constants';
 import { gsap, useGSAP } from '@/lib/gsap';
+
+// Three.js WebGL field — deferred so landing HTML/CSS paints first.
+const RoadField = lazy(() => import('@/components/landing/RoadField'));
 
 const fade: Variants = {
   hidden: { opacity: 0, y: 22 },
@@ -35,7 +37,13 @@ export default function CinematicHero() {
 
   return (
     <section className="landing-hero relative flex min-h-viewport flex-col overflow-hidden bg-[#07090f] text-[#f8fafc]">
-      <RoadField />
+      {!reduced ? (
+        <Suspense fallback={<div className="absolute inset-0 bg-[#07090f]" aria-hidden />}>
+          <RoadField />
+        </Suspense>
+      ) : (
+        <div className="absolute inset-0 bg-[#07090f]" aria-hidden />
+      )}
       <div aria-hidden className="landing-hero__vignette pointer-events-none absolute inset-0" />
       <div aria-hidden className="landing-hero__grain pointer-events-none absolute inset-0" />
 

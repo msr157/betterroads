@@ -27,6 +27,7 @@ import { GOOGLE_AUTH_ENABLED } from '@/config';
 import {
   checkUsernameAvailable,
   deleteAccount,
+  sanitizeAuthError,
   fetchSuggestedUsernames,
   linkGoogleToken,
   linkEmailToken,
@@ -247,7 +248,9 @@ export function ProfileEditor({
       onSaved(updated);
     } catch (e: any) {
       if (e.code !== 'SIGN_IN_CANCELLED') {
-        setError(e.message || 'Could not link Google account.');
+        setError(
+          sanitizeAuthError(e.message || 'Could not link Google account.', 'Could not link Google account.'),
+        );
       }
       setSaving(false);
     }
@@ -266,7 +269,12 @@ export function ProfileEditor({
             void deleteAccount()
               .then(onDeleted)
               .catch((e) =>
-                setError(e instanceof Error ? e.message : 'Could not delete account.'),
+                setError(
+                  sanitizeAuthError(
+                    e instanceof Error ? e.message : 'Could not delete account.',
+                    'Could not delete account. Please try again.',
+                  ),
+                ),
               );
           },
         },
@@ -438,13 +446,13 @@ export function ProfileEditor({
             <View style={[styles.input, styles.inputDisabled, styles.linkedRow]}>
               <View style={styles.linkedTextWrapper}>
                 <Ionicons
-                  name={user?.email ? 'logo-google' : 'mail-outline'}
+                  name="logo-google"
                   size={16}
-                  color={user?.email ? theme.saffronLift : theme.ink3}
+                  color={user?.googleLinked ? theme.saffronLift : theme.ink3}
                   style={{ marginRight: 8 }}
                 />
-                <Text style={user?.email ? styles.linkedInputText : styles.disabledInputText}>
-                  {user?.email ?? 'Not linked'}
+                <Text style={user?.googleLinked ? styles.linkedInputText : styles.disabledInputText}>
+                  {user?.googleLinked ? 'Linked' : 'Not linked'}
                 </Text>
               </View>
               {user?.googleLinked && (

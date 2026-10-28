@@ -1,6 +1,12 @@
-# Travel Data Contract — schemaVersion 1 and 2
+# Travel Data Contract — schemaVersion 1 and 2 (LEGACY / drain-only)
 
-The mobile app fires **one** API call per completed journey (Point A → Point B),
+> **Deprecated.** Supported APKs upload **collection v3** only; the API
+> materializes STANDARD/`RECEIVED` sessions into public journeys. Keep this
+> route for draining older offline queues. Responses send `Deprecation: true`
+> and a `Warning` header. Set `TRAVELDATA_WRITES=deny` for HTTP 410.
+> Sunset target: **2027-02-28**. See [collection-v3.md](./collection-v3.md).
+
+The mobile app historically fired **one** API call per completed journey (Point A → Point B),
 sending the full collected dataset in a single batch (~10 MB typical, 15 MB hard cap).
 
 ```

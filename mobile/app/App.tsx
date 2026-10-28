@@ -5,7 +5,7 @@ import { INDIA_STATES } from '@/indiaLocations';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { JourneyRecorder, type CollectionRecorderSnapshot } from '@/journeyRecorder';
 import { AutoJourneyController, type AutoJourneyState } from '@/autoJourney';
-import { flushQueue as flushLegacyQueue, pendingCount as legacyPendingCount, uploadOrQueue } from '@/upload';
+import { flushQueue as flushLegacyQueue, pendingCount as legacyPendingCount } from '@/upload';
 import { collectionProfileIsCurrent, controlledCollectionIsAuthorized, flushCollectionQueue, pendingCollectionCount, uploadCollectionOrQueue } from '@/collection/queue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { profileFor } from '@/collection/vehicleProfiles';
@@ -156,7 +156,8 @@ export default function App() {
     let cancelled = false;
     void (async () => {
       const stored = await AsyncStorage.getItem('betterroads_auto_journey_enabled');
-      const enabled = stored !== '0';
+      // Opt-in only: missing key means OFF (Play / privacy honesty).
+      const enabled = stored === '1';
       if (cancelled || !enabled) {
         setAutoJourneyState('idle');
         return;
@@ -216,7 +217,7 @@ export default function App() {
 
   useEffect(() => {
     void AsyncStorage.getItem('betterroads_auto_journey_enabled').then((value) => {
-      setAutoJourneyEnabled(value !== '0');
+      setAutoJourneyEnabled(value === '1');
     });
   }, []);
 
@@ -495,43 +496,32 @@ export default function App() {
         return;
       }
 
-      const travel = await recorder.buildTravelDataPayload(prepared.payload.sessionId);
+      // Canonical public-map path: collection v3 only. Server materializes
+      // STANDARD/RECEIVED sessions into journeys. Legacy traveldata queue is drain-only.
       const result = await uploadCollectionOrQueue(prepared, () => recorder.acknowledgeSaved());
-      let mapResult: Awaited<ReturnType<typeof uploadOrQueue>> | null = null;
-      if (travel) {
-        try { mapResult = await uploadOrQueue(travel); } catch { mapResult = 'queued'; }
-      }
       recorderRef.current = null;
       setPending((await legacyPendingCount()) + pendingCollectionCount());
 
-      if (result === 'auth-expired' || mapResult === 'auth-expired') {
+      if (result === 'auth-expired') {
         setMessage(
           'Your session expired. The journey is saved; sign in again to upload it.',
         );
         setUser(null);
-      } else if (result === 'rejected' && (!travel || mapResult === 'rejected')) {
+      } else if (result === 'rejected') {
         setMessage(
           'The server rejected this journey. A local copy was kept for support.',
         );
-      } else if (mapResult === 'uploaded' || mapResult === 'quarantined') {
-        setMessage(
-          mapResult === 'uploaded'
-            ? 'Journey uploaded — public map evidence updated when accepted.'
-            : 'Journey received for diagnostics; it may not affect public scores yet.',
-        );
       } else if (result === 'quarantined') {
-        setMessage('Research collection received for diagnostics.');
+        setMessage('Journey received for diagnostics; it may not affect public scores yet.');
       } else if (result === 'uploaded') {
         setMessage(
-          travel
-            ? 'Research collection uploaded; map evidence is syncing.'
-            : `Collection uploaded — ${prepared.payload.featureWindows.length} sensor windows received for research.`,
+          `Journey uploaded — ${prepared.payload.featureWindows.length} sensor windows. Public map updates when accepted.`,
         );
       } else {
         setMessage(
           'Journey saved on device — auto-uploading in background.',
         );
-        // Automatically attempt background flush immediately
+        // Drain collection queue + any leftover legacy traveldata files.
         setTimeout(() => {
           void (async () => {
             try {

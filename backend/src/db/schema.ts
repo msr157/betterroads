@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   date,
   doublePrecision,
@@ -20,7 +21,6 @@ export const users = pgTable(
     username: text('username').notNull(),
     googleSubject: text('google_subject'),
     email: text('email'),
-    phone: text('phone'),
     name: text('name').notNull(),
     dateOfBirth: date('date_of_birth'),
     gender: text('gender'),
@@ -35,23 +35,6 @@ export const users = pgTable(
     uniqueIndex('users_username_idx').on(t.username),
     uniqueIndex('users_google_subject_idx').on(t.googleSubject),
     uniqueIndex('users_email_idx').on(t.email),
-    uniqueIndex('users_phone_idx').on(t.phone),
-  ],
-);
-
-export const phoneOtps = pgTable(
-  'phone_otps',
-  {
-    id: serial('id').primaryKey(),
-    phone: text('phone').notNull(),
-    otpHash: text('otp_hash').notNull(),
-    attempts: integer('attempts').notNull().default(0),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    index('phone_otps_phone_idx').on(t.phone),
-    index('phone_otps_expires_at_idx').on(t.expiresAt),
   ],
 );
 
@@ -232,6 +215,8 @@ export const devices = pgTable(
     userId: integer('user_id').references(() => users.id),
     /** Install-time UUID minted by the mobile app. */
     deviceUuid: text('device_uuid').notNull(),
+    /** SHA-256 of install secret — second factor for guest resume (null = legacy). */
+    installSecretHash: text('install_secret_hash'),
     /** 'android' | 'ios'. */
     platform: text('platform').notNull().default('android'),
     /** Free-form device model string, e.g. "Pixel 8". */
@@ -291,6 +276,10 @@ export const journeys = pgTable(
     /** Set only after authenticated ingestion and road aggregation completes. */
     acceptedAt: timestamp('accepted_at', { withTimezone: true }),
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+    /** TRAVELDATA | COLLECTION_V3 | REBUILD — how this journey entered the map path. */
+    pipelineSource: text('pipeline_source'),
+    /** When pipeline_source = COLLECTION_V3, equals collection session id (usually same as journey id). */
+    materializedFromSessionId: text('materialized_from_session_id'),
   },
   (t) => [
     index('journeys_device_idx').on(t.deviceId),
@@ -298,6 +287,7 @@ export const journeys = pgTable(
     index('journeys_ended_at_idx').on(t.endedAt),
     index('journeys_accepted_at_idx').on(t.acceptedAt),
     index('journeys_quality_status_idx').on(t.qualityStatus),
+    index('journeys_pipeline_source_idx').on(t.pipelineSource),
   ],
 );
 
@@ -673,4 +663,39 @@ export const feedbacks = pgTable('feedbacks', {
   deviceOs: text('device_os'),
   location: text('location'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * nightcrawler_runs — overnight batch ledger (AI classify/rebuild, authority sync, freshness).
+ */
+export const nightcrawlerRuns = pgTable(
+  'nightcrawler_runs',
+  {
+    id: serial('id').primaryKey(),
+    kind: text('kind').notNull(),
+    status: text('status').notNull().default('RUNNING'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    stats: jsonb('stats').notNull().default({}),
+    error: text('error'),
+  },
+  (t) => [
+    index('nightcrawler_runs_started_at_idx').on(t.startedAt),
+    index('nightcrawler_runs_kind_idx').on(t.kind),
+    index('nightcrawler_runs_status_idx').on(t.status),
+  ],
+);
+
+/**
+ * Dual-key OSM links — optional; never replaces road_segments.segment_key.
+ * Populated only when OSM_MAP_MATCH_ENABLED=true (see osmMapMatch.ts).
+ */
+export const segmentOsmLinks = pgTable('segment_osm_links', {
+  segmentKey: text('segment_key').primaryKey().references(() => roadSegments.segmentKey, { onDelete: 'cascade' }),
+  osmWayId: bigint('osm_way_id', { mode: 'number' }).notNull(),
+  osmRoadId: text('osm_road_id'),
+  confidence: doublePrecision('confidence').notNull().default(0),
+  matchMethod: text('match_method').notNull().default('flagged_stub'),
+  matchedAt: timestamp('matched_at', { withTimezone: true }).notNull().defaultNow(),
+  stats: jsonb('stats').notNull().default({}),
 });

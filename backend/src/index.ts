@@ -16,7 +16,6 @@ import { bootstrapAdministrator } from './lib/auth.js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { db } from './db/index.js';
 import { log } from './lib/logger.js';
-import { getConfiguredProviders } from './lib/smsGateway.js';
 
 // ─── App ─────────────────────────────────────────────────────────────────────
 
@@ -116,13 +115,6 @@ async function start() {
   });
   log.info('STARTUP', 'Migrations completed successfully.');
   await bootstrapAdministrator();
-
-  const smsGateways = getConfiguredProviders();
-  if (smsGateways.length > 0) {
-    log.info('STARTUP', `Active SMS gateways configured: [${smsGateways.join(', ')}]`);
-  } else {
-    log.warn('STARTUP', 'No SMS gateways configured in environment! (FAST2SMS_API_KEY, TWOFACTOR_API_KEY, TWILIO_ACCOUNT_SID, MSG91_AUTH_KEY, etc.)');
-  }
 }
 
 const port = parseInt(process.env.PORT ?? '3000', 10);

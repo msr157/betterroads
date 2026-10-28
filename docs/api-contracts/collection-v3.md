@@ -1,15 +1,22 @@
 # Collection v3 API contract
 
-Collection v3 is a research-data path. It is separate from legacy
-`/traveldata`: completing a v3 session never creates `journeys`,
-`road_events`, `road_segments`, `segment_snapshots`, leaderboard credit, or a
-public-map change.
+Collection v3 is the **canonical mobile upload path** for BetterRoads.
+
+Completing a **STANDARD** session with quality status `RECEIVED` **materializes** a
+public `journeys` row (and road segments / events / hotspots / snapshots) via
+`materializeCollectionJourney`. Clients must **not** dual-upload legacy
+`/traveldata` for map updates. `/traveldata` remains available only to drain
+older offline queues.
+
+`CONTROLLED_RESEARCH` sessions never materialize to the public map; they stay
+in `collection_*` tables for labeling and future model training.
 
 ## Modes
 
 - `STANDARD` uploads accepted GPS samples, diagnostics, neutral candidate
   feature windows, and randomly sampled normal feature windows. It must have
-  zero raw objects and zero research markers.
+  zero raw objects and zero research markers. On `RECEIVED`, the API sets
+  `journeys.pipeline_source = COLLECTION_V3` and `accepted_at`.
 - `CONTROLLED_RESEARCH` additionally uploads private gzip sensor objects and
   passenger/research-operator timestamp markers. The installation must be
   authorized for the exact vehicle class by an administrator.
@@ -33,13 +40,20 @@ both `/api/user/mobile/collection` and `/user/mobile/collection`.
    then PUT gzip bytes to the returned private presigned URLs.
 4. `POST /sessions/:id/complete` submits the strict v3 manifest. The server
    verifies quality and controlled-object metadata before transactionally
-   storing feature windows and markers.
+   storing feature windows and markers. For STANDARD + RECEIVED it also
+   materializes the public map journey (idempotent on `sessionId`).
 5. `POST /sessions/:id/cancel` marks incomplete objects for deletion.
 
-Completion status is `received`, `quarantined`, or `duplicate`. Malformed,
-unauthorized, cross-account, impossible, oversized, and identity-conflicting
-requests are terminal and are not retried indefinitely. Quarantine is also
-terminal but retains diagnostics; it is excluded from exports.
+Completion status is `received`, `quarantined`, or `duplicate`. A successful
+materialize may include `mapJourneyId`, `mapSegments`, and `mapEvents` in the
+JSON body. Malformed, unauthorized, cross-account, impossible, oversized, and
+identity-conflicting requests are terminal. Quarantine is terminal but retains
+diagnostics; it is excluded from public map materialization and from exports.
+
+## Auth surface (related)
+
+Mobile auth is **guest + Google + email OTP only**. Phone/SMS/Firebase OTP was
+removed; those routes return `404`.
 
 ## Raw object format 1
 
@@ -67,3 +81,15 @@ npm run db:migrate
 Set the collection S3 variables from `backend/.env.example`, using
 `http://127.0.0.1:9000` when the backend runs on the host. MinIO’s console is
 at `http://127.0.0.1:9001`; the bucket is deliberately non-public.
+
+## Nightcrawler
+
+Overnight batch (`pnpm --filter @betterroads/backend nightcrawler`) runs AI
+classify/rebuild (when Python package available), optional authority sync,
+optional OSM dual-key match (`OSM_MAP_MATCH_ENABLED=true`), and freshness, and
+writes `nightcrawler_runs` + `app_settings.map_freshness` plus SLO hour keys
+(`map_freshness_sla_hours` default 36, `nightcrawler_max_age_hours` 30,
+`reference_sync_max_age_hours` 168). Admin alerts include `materialize-gap`,
+`map-stale`, `nightcrawler-failed`, `nightcrawler-stale`, and
+`reference-sync-stale`. Public map paint never consumes `model_registry`
+`EXPERIMENT` stages.

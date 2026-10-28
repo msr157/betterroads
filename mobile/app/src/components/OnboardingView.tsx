@@ -75,9 +75,9 @@ const SLIDES = [
     eyebrow: 'SOVEREIGN IDENTITY',
     titlePart1: '100% Sovereign & ',
     titleHighlight: 'Private.',
-    tagline: 'No passwords. No surveillance.',
+    tagline: 'Guest entry. Optional Google or email.',
     description:
-      'Anonymous device contributor identity. Enable location to automatically map your civic district.',
+      'Start as a device-linked guest, or sign in with Google / email OTP to sync. Location is used for civic mapping you choose to run — not silent surveillance.',
     iconName: 'shield-checkmark-outline' as const,
     progressColor: theme.saffron,
   },
@@ -387,7 +387,7 @@ export function OnboardingView({
             </Pressable>
 
             <Text style={styles.disclaimerText}>
-              Location permission automatically detects your city. No passwords needed.
+              Location detects your city for mapping. Guest works offline-first; Google or email OTP is optional for sync.
             </Text>
           </View>
         )}

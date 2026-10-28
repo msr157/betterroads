@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@betterroads/design-tokens/tokens.css";
 
 /* ------------------------------------------------------------------ *
  * BetterRoads — design system

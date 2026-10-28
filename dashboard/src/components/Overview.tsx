@@ -137,6 +137,25 @@ function JourneysSparkline({ daily }: { daily: DailyPoint[] }) {
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
+type NightcrawlerStatus = {
+  latest: {
+    id: number;
+    kind: string;
+    status: string;
+    startedAt: string;
+    finishedAt: string | null;
+    error: string | null;
+  } | null;
+  freshness: { lastAcceptedAt?: string | null; acceptedJourneyCount?: number; checkedAt?: string; slo?: Record<string, number> } | null;
+  slo?: {
+    mapFreshnessSlaHours?: number;
+    nightcrawlerMaxAgeHours?: number;
+    nightcrawlerStuckHours?: number;
+    referenceSyncMaxAgeHours?: number;
+  } | null;
+  osmMapMatchEnabled?: boolean;
+};
+
 export default function Overview({
   token,
   onAuthError,
@@ -145,6 +164,7 @@ export default function Overview({
   onAuthError: () => void;
 }) {
   const [data, setData] = useState<OverviewResponse | null>(null);
+  const [nightcrawler, setNightcrawler] = useState<NightcrawlerStatus | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -153,9 +173,15 @@ export default function Overview({
     setLoading(true);
     setError('');
 
-    apiGet<OverviewResponse>('/api/admin/overview', token)
-      .then((body) => {
-        if (!cancelled) setData(body);
+    Promise.all([
+      apiGet<OverviewResponse>('/api/admin/overview', token),
+      apiGet<NightcrawlerStatus>('/api/admin/nightcrawler', token).catch(() => null),
+    ])
+      .then(([body, nc]) => {
+        if (!cancelled) {
+          setData(body);
+          setNightcrawler(nc);
+        }
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -181,6 +207,9 @@ export default function Overview({
   const { counts, daily } = data;
   const totalJourneys14d = daily.reduce((sum, d) => sum + d.journeys, 0);
   const totalEvents14d = daily.reduce((sum, d) => sum + d.events, 0);
+  const latest = nightcrawler?.latest;
+  const freshness = nightcrawler?.freshness;
+  const slo = nightcrawler?.slo;
 
   return (
     <div>
@@ -193,6 +222,42 @@ export default function Overview({
         <StatTile label="Road events" value={counts.events} />
         <StatTile label="Road segments" value={counts.segments} />
       </div>
+
+      <Card className="mt-6 p-5">
+        <h2 className="mb-3 text-sm font-semibold text-ink">Map freshness · Nightcrawler</h2>
+        <div className="grid gap-3 text-sm text-ink-2 md:grid-cols-3">
+          <div>
+            <p className="text-xs uppercase tracking-wide text-ink-3">Last accepted journey</p>
+            <p className="mt-1 font-medium text-ink">
+              {freshness?.lastAcceptedAt ? new Date(freshness.lastAcceptedAt).toLocaleString() : '—'}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs uppercase tracking-wide text-ink-3">Accepted journeys</p>
+            <p className="mt-1 font-medium text-ink tabular-nums">
+              {freshness?.acceptedJourneyCount?.toLocaleString('en') ?? '—'}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs uppercase tracking-wide text-ink-3">Last Nightcrawler</p>
+            <p className="mt-1 font-medium text-ink">
+              {latest
+                ? `${latest.status} · ${latest.kind} · ${new Date(latest.startedAt).toLocaleString()}`
+                : 'Never run'}
+            </p>
+            {latest?.error ? <p className="mt-1 text-xs text-red-400">{latest.error}</p> : null}
+          </div>
+        </div>
+        <div className="mt-4 grid gap-2 border-t border-line pt-3 text-xs text-ink-3 md:grid-cols-2">
+          <p>
+            SLOs · map {slo?.mapFreshnessSlaHours ?? 36}h · Nightcrawler {slo?.nightcrawlerMaxAgeHours ?? 30}h ·
+            stuck {slo?.nightcrawlerStuckHours ?? 2}h · reference {slo?.referenceSyncMaxAgeHours ?? 168}h
+          </p>
+          <p className="md:text-right">
+            OSM dual-key match: {nightcrawler?.osmMapMatchEnabled ? 'enabled' : 'off (OSM_MAP_MATCH_ENABLED)'}
+          </p>
+        </div>
+      </Card>
 
       <Card className="mt-6 p-5">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">

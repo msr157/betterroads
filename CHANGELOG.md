@@ -1,5 +1,43 @@
 # Changelog
 
+## [1.5.9] - 2026-10-28
+
+### P3 — authority overlay / OSM dual-key / SLOs / ML guard
+- `reference.roads.geometry` (+ bbox) and `segment_osm_links` dual-key table (`0020`).
+- Public `GET /api/public/reference/roads.geojson` + MapPage dashed amber authority layer; AuthorityLookup conflict/attribution copy.
+- OSM way match behind `OSM_MAP_MATCH_ENABLED` (Nightcrawler step); never rewrites `segment_key`.
+- Nightcrawler upserts SLO hours; admin alerts: `nightcrawler-stale`, `reference-sync-stale`; Overview shows SLOs.
+- `modelPaintGuard` blocks EXPERIMENT/TRAINING from public paint; materialize documents no registry read.
+
+### Auth (permanent)
+- Removed phone/SMS/Firebase OTP entirely (routes return 404; `phone_otps` dropped; SMS gateway deleted).
+- Auth surface is guest + Google + email OTP only; disposable-email gate on send-otp.
+- Shared Drizzle `error.cause` unwrap + client-safe errors; `DATABASE_URL` required in production.
+- `EXPOSE_DEV_OTP` only when not production and explicitly enabled.
+- CI auth smoke gate (`test:auth-smoke`) asserts phone routes gone and SQL-leak guards.
+
+### Mobile
+- Autopilot defaults **off** (opt-in via `betterroads_auto_journey_enabled=1`).
+- Onboarding/privacy copy aligned to real auth; `deleteAccount` clears token only after API success.
+- Profile Google link status fixed; auth errors sanitized against SQL leaks.
+- **Canonical map path:** collection v3 only (no dual traveldata write). Legacy traveldata queue is drain-only.
+
+### Map pipeline / Nightcrawler
+- `journeys.pipeline_source` + `materialized_from_session_id`; materialize stamps `COLLECTION_V3`.
+- `nightcrawler_runs` ledger + `pnpm nightcrawler` / `run-nightcrawler.sh`.
+- Admin alerts: `materialize-gap`, `map-stale`, `nightcrawler-failed`; `GET /api/admin/nightcrawler`.
+- Dashboard Overview shows map freshness + last Nightcrawler run.
+- Docs: collection-v3 contract + ARCHITECTURE_STATUS updated for RackOps / OpenFreeMap / materialize.
+
+### P2 — scale / tokens / auth hardening
+- Shared `@betterroads/design-tokens` (saffron + RQI); MapPage paints via `rqiColorExpression`.
+- Landing: lazy RoadField (Three.js) + HorizontalStory; Lenis/GSAP load only when motion allowed.
+- Public `/roads` cursor pagination (default 8k / max 12k) + `Cache-Tag: betterroads-public-map`.
+- Google ID tokens verified via JWKS (`jose`); optional `GOOGLE_TOKENINFO_FALLBACK=true`.
+- Device `install_secret_hash` + mobile SecureStore secret on guest auth; drop `users.phone`.
+- Traveldata: Deprecation/Sunset/Warning headers; `TRAVELDATA_WRITES=deny` for hard cutover.
+- Mobile `src/ui` primitives (`PrimaryButton`, `ErrorText`).
+
 ## [1.5.8] - 2026-10-28
 
 ### Mobile & UX

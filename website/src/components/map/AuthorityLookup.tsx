@@ -1,22 +1,51 @@
 import { useState, type FormEvent } from 'react';
-import { fetchHighways, type HighwayLookup } from './api';
+import { fetchAuthorityRoadsGeojson, fetchHighways, type AuthorityRoadsGeojson, type HighwayLookup } from './api';
 
-export default function AuthorityLookup({ onClose }: { onClose: () => void }) {
+type Props = {
+  onClose: () => void;
+  onAuthorityGeo?: (geo: AuthorityRoadsGeojson | null, meta: { conflictNote?: string; geometryAvailable: boolean }) => void;
+};
+
+export default function AuthorityLookup({ onClose, onAuthorityGeo }: Props) {
   const [nh, setNh] = useState('');
   const [district, setDistrict] = useState('');
   const [state, setState] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<HighwayLookup | null>(null);
   const [failed, setFailed] = useState(false);
+  const [geoNote, setGeoNote] = useState<string | null>(null);
 
   async function lookup(event: FormEvent) {
     event.preventDefault();
     setLoading(true);
     setFailed(false);
+    setGeoNote(null);
     try {
-      setResult(await fetchHighways(nh, state, district));
+      const highways = await fetchHighways(nh, state, district);
+      setResult(highways);
+      try {
+        const geo = await fetchAuthorityRoadsGeojson(nh, state);
+        onAuthorityGeo?.(geo, {
+          conflictNote: geo.conflictNote,
+          geometryAvailable: geo.geometryAvailable,
+        });
+        if (!geo.geometryAvailable) {
+          setGeoNote(
+            'No mapped geometry is stored for this query yet. Schedule and directory rows still list responsibility sources; citizen RQI paint is unchanged.',
+          );
+        } else {
+          setGeoNote(
+            geo.conflictNote
+            ?? 'Dashed amber on the map is OpenStreetMap reference only — it does not replace road-condition evidence.',
+          );
+        }
+      } catch {
+        onAuthorityGeo?.(null, { geometryAvailable: false });
+        setGeoNote('Authority geometry overlay could not be loaded.');
+      }
     } catch {
       setFailed(true);
+      onAuthorityGeo?.(null, { geometryAvailable: false });
     } finally {
       setLoading(false);
     }
@@ -33,10 +62,10 @@ export default function AuthorityLookup({ onClose }: { onClose: () => void }) {
     <section className="map-layer-card map-authority-card">
       <div className="map-card-head">
         <h2>Who is responsible</h2>
-        <button type="button" aria-label="Close" onClick={onClose}>×</button>
+        <button type="button" aria-label="Close" onClick={() => { onAuthorityGeo?.(null, { geometryAvailable: false }); onClose(); }}>×</button>
       </div>
       <p className="map-authority-note">
-        Search a highway number, road name, or district. Schedule rows come from a ministry publication. Places come from the Local Government Directory (LGD). Rural road works come from PMGSY/OMMAS. Field units come from the NHAI roster. BetterRoads does not confirm the crew on the ground.
+        Search a highway number, road name, or district. Schedule rows come from a ministry publication. Places come from the Local Government Directory (LGD). Rural road works come from PMGSY/OMMAS. Field units come from the NHAI roster. BetterRoads does not confirm the crew on the ground. Mapped overlays never overwrite citizen RQI paint.
       </p>
       <form onSubmit={lookup}>
         <input
@@ -63,10 +92,10 @@ export default function AuthorityLookup({ onClose }: { onClose: () => void }) {
       </form>
       {failed && <p className="map-authority-note">The authority list could not be loaded.</p>}
       {result && <p className="map-authority-note">{result.disclaimer}</p>}
+      {geoNote && <p className="map-authority-note">{geoNote}</p>}
       {result?.hint && <p className="map-authority-note">{result.hint}</p>}
       {result?.error && <p className="map-authority-note">{result.error}</p>}
 
-      {/* Sources metadata */}
       {result?.source && result.stretches.some((stretch) => stretch.kind !== 'mapped') && (
         <p className="map-authority-note">
           Schedule: <a href={result.source.url}>{result.source.title}</a>
@@ -94,7 +123,6 @@ export default function AuthorityLookup({ onClose }: { onClose: () => void }) {
         </p>
       )}
 
-      {/* Highway Stretches & Mapped Roads */}
       {result && result.stretches.length > 0 && (
         <div>
           <h4 className="map-section-head">Highways & Road Segments</h4>
@@ -133,7 +161,6 @@ export default function AuthorityLookup({ onClose }: { onClose: () => void }) {
         </div>
       )}
 
-      {/* Local Government Directory (LGD) Places */}
       {result && result.places && result.places.length > 0 && (
         <div>
           <h4 className="map-section-head">LGD Places & Administrative Hierarchy</h4>
@@ -149,7 +176,6 @@ export default function AuthorityLookup({ onClose }: { onClose: () => void }) {
         </div>
       )}
 
-      {/* PMGSY District Road Works */}
       {result && result.districtWorks && result.districtWorks.length > 0 && (
         <div>
           <h4 className="map-section-head">Rural Road Works (PMGSY / OMMAS)</h4>
@@ -169,7 +195,6 @@ export default function AuthorityLookup({ onClose }: { onClose: () => void }) {
         </div>
       )}
 
-      {/* NHAI Regional Offices and PIUs */}
       {result && result.fieldUnits && result.fieldUnits.length > 0 && (
         <div>
           <h4 className="map-section-head">NHAI Regional Offices & PIUs</h4>

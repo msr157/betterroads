@@ -16,7 +16,6 @@
 import * as Location from 'expo-location';
 import { profileFor } from '@/collection/vehicleProfiles';
 import { collectionProfileIsCurrent, uploadCollectionOrQueue } from '@/collection/queue';
-import { uploadOrQueue } from '@/upload';
 import { JourneyRecorder, type CollectionStartConfig } from '@/journeyRecorder';
 import type { CollectionMode, VehicleClass } from '@/types';
 
@@ -211,11 +210,8 @@ export class AutoJourneyController {
         void this.startSniffing();
         return;
       }
-      const travel = await recorder.buildTravelDataPayload(prepared.payload.sessionId);
+      // Collection v3 only — server materializes STANDARD sessions to the public map.
       const result = await uploadCollectionOrQueue(prepared, () => recorder.acknowledgeSaved());
-      if (travel) {
-        try { await uploadOrQueue(travel); } catch { /* queued via uploadOrQueue catch path */ }
-      }
       this.cb.onPendingCountChanged();
       if (result === 'uploaded') this.cb.onStopped('uploaded');
       else if (result === 'rejected') this.cb.onStopped('rejected');

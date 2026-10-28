@@ -1,8 +1,8 @@
 # BetterRoads architecture, operations, status, and release guide
 
-Last code review: **14 August 2026 (IST)**
+Last code review: **28 October 2026 (IST)** — P0–P3 rebuild pass
 
-Repository: `msr157/betterroads`
+Repository: `msr157/betterroads` (Codes workspace: `d:\\Codes\\betterroads`)
 
 Production branch: `main`
 
@@ -11,6 +11,13 @@ map, API, administrator panel, mobile app, database, AI batch engine, and
 deployment infrastructure connect. It also records what is working, what is
 still incomplete, and which launch tasks require an external account or a real
 device.
+
+**Deploy (current):** RackOps Hub 0.10.4 auto-deploy on `main` watched paths to
+`rogue-server` (`100.82.188.57`). Dokploy / Swarm are retired. Public map
+basemap is **OpenFreeMap dark** + India boundary GeoJSON (not CartoDB).
+Canonical mobile map ingest is **collection v3 → materialize** (not dual
+traveldata). Overnight batch is **Nightcrawler**
+(`backend/scripts/nightcrawler.ts` / `run-nightcrawler.sh`).
 
 ## 1. Current outcome
 
@@ -39,48 +46,55 @@ The exact arrangement is:
 | Concern | Current implementation |
 | --- | --- |
 | Browser map renderer | MapLibre GL, an open-source renderer |
-| Public map tiles | CartoDB `light_nolabels` + CartoDB `light_only_labels` |
-| Admin map tiles | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` |
+| Public map tiles | OpenFreeMap dark (MapLibre style) |
+| Admin map tiles | OpenFreeMap / OSM-compatible raster as configured in dashboard |
 | Border compliance | DataMeet India composite GeoJSON (`india-simplified.geojson`) overlay |
-| Attribution | `© OpenStreetMap contributors, © CARTO` |
+| Attribution | `© OpenStreetMap contributors` (+ OpenFreeMap) |
 | Road-condition overlays | BetterRoads GeoJSON from PostgreSQL through the API |
 | Contract overlays | BetterRoads-published GeoJSON, rendered above OSM |
 | Google integration | Optional Google identity linking in test mobile builds only; it is not a map provider |
 
 There is one important distinction:
 
-- The **visible basemap on the public map uses CartoDB's borderless tiles with an official India boundary GeoJSON overlay**. This architectural decision ensures strict compliance with Indian mapping laws (showing the entirety of Jammu, Kashmir, and Ladakh) without relying on proprietary or paid API keys.
-- The road aggregation engine does **not yet map-match GPS traces to OSM way
-  IDs**. It currently groups observations into quantized geographic cells of
-  roughly 100 m. OSM way/segment map-matching remains a data-engine roadmap
-  item and is needed to avoid collisions where two roads cross the same cell.
+- The **visible basemap on the public map uses OpenFreeMap dark tiles with an
+  official India boundary GeoJSON overlay**. This keeps border compliance
+  (Jammu, Kashmir, Ladakh) without proprietary map keys.
+- Citizen RQI still aggregates into quantized ~100 m cells
+  (`road_segments.segment_key`). Dual-key OSM way links live in
+  `segment_osm_links` and are written **only** when
+  `OSM_MAP_MATCH_ENABLED=true` (Nightcrawler / `runOsmMapMatch`). Matching
+  never deletes or renames cell keys — citizen history is preserved.
+- Authority / OSM geometry overlay: `GET /api/public/reference/roads.geojson`
+  paints dashed amber under RQI. MoRTH schedule rows have **no invented
+  geometry**. When both layers are visible, RQI is accepted-journey evidence;
+  amber is reference only (see AuthorityLookup conflict copy).
+- `model_registry` stages `EXPERIMENT` / `TRAINING` / `DRAFT` / `REJECTED`
+  must not paint the public map (`modelPaintGuard.ts`). Collection materialize
+  never reads the registry.
 
 ## 3. System connection diagram
 
 ```mermaid
 flowchart LR
     Rider[Contributor / rider] --> Mobile[Expo mobile app]
-    Visitor[Public visitor] --> Website[Public website + OSM map]
-    Operator[Administrator] --> Dashboard[Admin dashboard + OSM map]
+    Visitor[Public visitor] --> Website[Public website + MapLibre map]
+    Operator[Administrator] --> Dashboard[Admin dashboard + map]
 
-    Mobile -->|HTTPS bearer session + journey payload| Edge[Cloudflare Tunnel / Edge]
+    Mobile -->|HTTPS bearer + collection v3| Edge[Cloudflare Tunnel]
     Website -->|/api/public and /api/waitlist| Edge
     Dashboard -->|/api/admin| Edge
 
-    Edge --> Traefik[Dokploy Traefik routing]
-    Traefik --> API[Hono backend API]
-    Traefik --> Website
-    Traefik --> Dashboard
+    Edge --> API[Hono backend on rogue-server]
+    Edge --> Website
+    Edge --> Dashboard
 
-    API --> DB[(PostgreSQL HA cluster)]
-    AI[Python AI batch job] -->|classify + rebuild| DB
+    API --> DB[(postgres-production)]
+    NC[Nightcrawler] -->|classify rebuild authority freshness| DB
+    Hub[RackOps Hub auto-deploy] -->|main watched paths| API
+    Hub --> Website
+    Hub --> Dashboard
 
-    GitHub[GitHub main branch] -->|webhook| Dokploy[Dokploy builds/deploys]
-    Dokploy --> Website
-    Dokploy --> API
-    Dokploy --> Dashboard
-
-    GitHubRelease[GitHub Release assets] -->|BetterRoads.apk| Website
+    EdgeAPK[Edge static / nginx APK] --> Website
 ```
 
 ## 4. Repository layout

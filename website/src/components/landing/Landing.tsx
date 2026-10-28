@@ -1,37 +1,54 @@
-import { useEffect } from 'react';
-import Lenis from 'lenis';
+import { Suspense, lazy, useEffect } from 'react';
 import CinematicHero from '@/components/landing/CinematicHero';
-import HorizontalStory from '@/components/landing/HorizontalStory';
 import MethodStrip from '@/components/landing/MethodStrip';
-import { gsap, ScrollTrigger } from '@/lib/gsap';
 import '@/components/landing/landing.css';
+
+// GSAP-heavy horizontal story is code-split so first paint stays light.
+const HorizontalStory = lazy(() => import('@/components/landing/HorizontalStory'));
 
 /**
  * Cinematic BetterRoads landing — WebGL field, boss-energy hero,
  * method strip, pinned horizontal story. Lenis ↔ ScrollTrigger synced.
+ * GSAP/Lenis load only when motion is allowed.
  */
 export default function Landing({ seoSlot }: { seoSlot?: React.ReactNode }) {
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return;
 
-    const lenis = new Lenis({
-      duration: 1.15,
-      smoothWheel: true,
-      touchMultiplier: 1.4,
-    });
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
 
-    lenis.on('scroll', ScrollTrigger.update);
+    void (async () => {
+      const [{ default: LenisCtor }, { gsap, ScrollTrigger }] = await Promise.all([
+        import('lenis'),
+        import('@/lib/gsap'),
+      ]);
+      if (cancelled) return;
 
-    const ticker = (time: number) => {
-      lenis.raf(time * 1000);
-    };
-    gsap.ticker.add(ticker);
-    gsap.ticker.lagSmoothing(0);
+      const lenis = new LenisCtor({
+        duration: 1.15,
+        smoothWheel: true,
+        touchMultiplier: 1.4,
+      });
+
+      lenis.on('scroll', ScrollTrigger.update);
+
+      const ticker = (time: number) => {
+        lenis.raf(time * 1000);
+      };
+      gsap.ticker.add(ticker);
+      gsap.ticker.lagSmoothing(0);
+
+      cleanup = () => {
+        gsap.ticker.remove(ticker);
+        lenis.destroy();
+      };
+    })();
 
     return () => {
-      gsap.ticker.remove(ticker);
-      lenis.destroy();
+      cancelled = true;
+      cleanup?.();
     };
   }, []);
 
@@ -39,7 +56,9 @@ export default function Landing({ seoSlot }: { seoSlot?: React.ReactNode }) {
     <div className="landing-root bg-[#07090f]">
       <CinematicHero />
       <MethodStrip />
-      <HorizontalStory />
+      <Suspense fallback={null}>
+        <HorizontalStory />
+      </Suspense>
       {seoSlot}
     </div>
   );

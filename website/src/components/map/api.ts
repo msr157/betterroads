@@ -265,6 +265,38 @@ export async function fetchHighways(nh: string, state: string, district?: string
   return body;
 }
 
+export type AuthorityRoadsGeojson = {
+  ok: boolean;
+  type: 'FeatureCollection';
+  features: Array<{
+    type: 'Feature';
+    properties: Record<string, unknown> | null;
+    geometry: { type: string; coordinates: unknown };
+  }>;
+  geometryAvailable: boolean;
+  disclaimer: string;
+  conflictNote?: string;
+  error?: string;
+  mapSource?: { title: string; publisher: string; url: string; pageUrl: string; asOf: string };
+};
+
+/** Mapped OSM authority overlay (empty until reference.roads.geometry is populated). */
+export async function fetchAuthorityRoadsGeojson(
+  nh: string,
+  state: string,
+  bbox?: Bbox,
+  signal?: AbortSignal,
+): Promise<AuthorityRoadsGeojson> {
+  const params = new URLSearchParams();
+  if (nh.trim()) params.set('nh', nh.trim());
+  if (state.trim()) params.set('state', state.trim());
+  if (bbox) params.set('bbox', `${bbox.minLon},${bbox.minLat},${bbox.maxLon},${bbox.maxLat}`);
+  const res = await fetch(`${API_URL}/api/public/reference/roads.geojson?${params}`, { signal });
+  const body = await res.json();
+  if (!res.ok && !body?.disclaimer) throw new Error('authority geometry failed');
+  return body;
+}
+
 export async function fetchContracts(): Promise<PublicContract[]> {
   const res = await fetch(`${API_URL}/api/public/contracts`);
   if (!res.ok) throw new Error('contracts request failed');

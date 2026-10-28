@@ -41,6 +41,9 @@ jobs:
           pnpm --filter @betterroads/backend test
           npm test --prefix mobile/app
 
+      - name: Auth smoke (phone gone + SQL leak guards)
+        run: pnpm --filter @betterroads/backend test:auth-smoke
+
       - name: AI tests
         run: |
           python -m pip install -e "ai[test]"

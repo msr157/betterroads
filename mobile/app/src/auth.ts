@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import { API_URL, APP_VERSION } from '@/config';
-import { getDeviceUuid } from '@/deviceId';
+import { getDeviceUuid, getInstallSecret } from '@/deviceId';
 
 const TOKEN_KEY = 'betterroads_user_token';
 const USER_ID_KEY = 'betterroads_user_id';
@@ -138,7 +138,7 @@ export async function exchangeGoogleToken(
 }
 
 export async function enterBetterRoads(): Promise<UserProfile> {
-  const deviceUuid = await getDeviceUuid();
+  const [deviceUuid, installSecret] = await Promise.all([getDeviceUuid(), getInstallSecret()]);
   try {
     const result = await request<{ token: string; user: UserProfile }>(
       '/api/mobile/auth/guest',
@@ -146,6 +146,7 @@ export async function enterBetterRoads(): Promise<UserProfile> {
         method: 'POST',
         body: JSON.stringify({
           deviceUuid,
+          installSecret,
           platform: Platform.OS === 'ios' ? 'ios' : 'android',
           model: Device.modelName ?? null,
           appVersion: APP_VERSION,
@@ -315,15 +316,22 @@ export async function logout(): Promise<void> {
   await clearToken();
 }
 
+/** Never show raw SQL / ORM failures in the APK. */
+export function sanitizeAuthError(message: string, fallback = 'Something went wrong. Please try again.'): string {
+  return /insert into|select\s|update\s|delete\s|postgres|failed query|constraint|violates|23505|drizzle/i.test(
+    message,
+  )
+    ? fallback
+    : message;
+}
+
 export async function deleteAccount(): Promise<void> {
   const token = await getToken();
   if (!token) throw new Error('Not signed in.');
-  try {
-    await request(
-      '/api/mobile/me',
-      { method: 'DELETE', body: JSON.stringify({ confirmation: 'DELETE' }) },
-      token,
-    );
-  } catch {}
+  await request(
+    '/api/mobile/me',
+    { method: 'DELETE', body: JSON.stringify({ confirmation: 'DELETE' }) },
+    token,
+  );
   await clearToken();
 }
