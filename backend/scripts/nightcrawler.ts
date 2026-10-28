@@ -1,11 +1,15 @@
 /**
- * CLI: pnpm --filter @betterroads/backend nightcrawler [--kind FULL|AI_REBUILD|AUTHORITY_SYNC|FRESHNESS_CHECK]
+ * CLI: pnpm --filter @betterroads/backend nightcrawler [--kind FULL|AI_REBUILD|MAP_REFRESH|AUTHORITY_SYNC|FRESHNESS_CHECK]
  * Also bundled to dist/nightcrawler.cjs for docker exec on rogue-server.
+ *
+ * Daily split:
+ *   - Host cron run-authority-sync.sh → who is responsible + road network
+ *   - This binary MAP_REFRESH (or FULL) → dual-key map match + freshness
  */
 import 'dotenv/config';
 import { runNightcrawler, type NightcrawlerKind } from '../src/lib/nightcrawler.js';
 
-const kinds = new Set(['FULL', 'AI_REBUILD', 'AUTHORITY_SYNC', 'FRESHNESS_CHECK']);
+const kinds = new Set(['FULL', 'AI_REBUILD', 'MAP_REFRESH', 'AUTHORITY_SYNC', 'FRESHNESS_CHECK']);
 
 function parseKind(argv: string[]): NightcrawlerKind {
   const idx = argv.indexOf('--kind');

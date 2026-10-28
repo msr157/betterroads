@@ -1,6 +1,8 @@
 /**
- * Nightcrawler — overnight batch owner for AI classify/rebuild, optional
- * authority sync hooks, and map freshness bookkeeping.
+ * Nightcrawler — overnight map-side batch (AI classify/rebuild + OSM dual-key
+ * match + map freshness). Authority / road-network directory refresh is owned
+ * by the host cron `run-authority-sync.sh` — not this image — so we never
+ * duplicate or depend on tsx inside the API container.
  *
  * Idempotent: each invocation inserts a nightcrawler_runs row and finishes
  * with SUCCESS or FAILED. Steps that are unavailable in this environment are
@@ -33,7 +35,13 @@ function resolveRepoRoot(): string {
 
 const repoRoot = resolveRepoRoot();
 
-export type NightcrawlerKind = 'FULL' | 'AI_REBUILD' | 'AUTHORITY_SYNC' | 'FRESHNESS_CHECK';
+/** MAP_REFRESH = OSM dual-key + freshness only (mandatory daily map job). */
+export type NightcrawlerKind =
+  | 'FULL'
+  | 'AI_REBUILD'
+  | 'MAP_REFRESH'
+  | 'AUTHORITY_SYNC'
+  | 'FRESHNESS_CHECK';
 
 export type NightcrawlerResult = {
   runId: number;
@@ -114,26 +122,19 @@ export async function runNightcrawler(kind: NightcrawlerKind = 'FULL'): Promise<
       stats.ai = ai;
     }
 
-    if (!failed && (kind === 'FULL' || kind === 'AUTHORITY_SYNC')) {
-      const syncScript = path.join(repoRoot, 'backend', 'scripts', 'sync-reference-all.ts');
-      const authority = runOptional(
-        'AUTHORITY_SYNC',
-        process.execPath,
-        ['--import', 'tsx', syncScript],
-        path.join(repoRoot, 'backend'),
-        { ...process.env },
+    // Authority directory sync lives on the host cron (run-authority-sync.sh).
+    // Inside the API image we only record the hand-off — never spawn tsx here.
+    if (kind === 'AUTHORITY_SYNC') {
+      steps.push(
+        'AUTHORITY_SYNC deferred: use host cron /home/rogue-server/services/betterroads/authority-sync/run-authority-sync.sh',
       );
-      steps.push(authority.detail);
-      // Authority sync is best-effort outside production hosts — skip does not fail FULL.
-      if (!authority.ok && !authority.skipped) {
-        stats.authorityWarning = authority.detail;
-        steps.push(`AUTHORITY_SYNC soft-fail: ${authority.detail}`);
-      } else {
-        stats.authority = authority;
-      }
+      stats.authority = { deferred: true };
     }
 
-    if (!failed && (kind === 'FULL' || kind === 'AUTHORITY_SYNC' || kind === 'FRESHNESS_CHECK')) {
+    if (
+      !failed &&
+      (kind === 'FULL' || kind === 'MAP_REFRESH' || kind === 'AUTHORITY_SYNC' || kind === 'FRESHNESS_CHECK')
+    ) {
       if (osmMapMatchEnabled()) {
         try {
           const match = await runOsmMapMatch({ limit: 500 });
@@ -151,7 +152,7 @@ export async function runNightcrawler(kind: NightcrawlerKind = 'FULL'): Promise<
       }
     }
 
-    if (!failed && (kind === 'FULL' || kind === 'FRESHNESS_CHECK')) {
+    if (!failed && (kind === 'FULL' || kind === 'MAP_REFRESH' || kind === 'FRESHNESS_CHECK')) {
       const slo = defaultNightcrawlerSlo();
       await Promise.all([
         upsertSetting(SLO_SETTING_KEYS.mapFreshnessSlaHours, slo.mapFreshnessSlaHours),

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc --noEmit && esbuild src/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.cjs --external:pg-native && esbuild scripts/nightcrawler.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/nightcrawler.cjs --external:pg-native && node -e \"require('fs').rmSync('dist/index.js',{force:true})\"",
+    "build:sync": "esbuild scripts/sync-authorities.ts scripts/sync-places.ts scripts/sync-district-works.ts scripts/sync-field-units.ts scripts/sync-roads.ts --bundle --platform=node --target=node20 --format=cjs --outdir=dist --out-extension:.js=.cjs --external:pg-native",
     "start": "node dist/index.cjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

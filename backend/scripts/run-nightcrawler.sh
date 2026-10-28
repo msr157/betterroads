@@ -1,8 +1,9 @@
 #!/bin/sh
-# Nightcrawler overnight entrypoint on rogue-server.
-# Runs the bundled nightcrawler.cjs inside betterroads-backend (no host Node/tsx).
+# Overnight Nightcrawler on rogue-server (API image binary — no host Node/tsx).
+# Default MAP_REFRESH = dual-key OSM match + freshness (mandatory daily map job).
+# Pass FULL for AI rebuild + map refresh. Authority directory sync is host cron.
 set -eu
-KIND="${1:-FULL}"
+KIND="${1:-MAP_REFRESH}"
 if ! command -v docker >/dev/null 2>&1; then
   echo "docker is required" >&2
   exit 1
