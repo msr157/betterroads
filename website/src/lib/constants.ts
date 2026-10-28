@@ -81,7 +81,7 @@ export const STEPS = [
  * Keep version and URLs in sync with mobile/app/app.json on every release.
  */
 export const APP_DOWNLOAD = {
-  version: '1.5.8',
+  version: '1.5.9',
   apkUrl: '/downloads/BetterRoads.apk',
   apkName: 'BetterRoads.apk',
   requirement: 'Android 10 or newer',

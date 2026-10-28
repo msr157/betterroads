@@ -18,10 +18,53 @@ export type ReleaseItem = {
 
 export const RELEASES: ReleaseItem[] = [
   {
+    version: '1.5.9',
+    tag: 'v1.5.9',
+    date: '28 October 2026',
+    isLatest: true,
+    title: 'Collection-v3 Map Path, Authority Overlay & Nightcrawler',
+    summary:
+      'Canonical collection-v3 ingest (no dual traveldata write), OSM dual-key map matching, authority road overlay on the public map, Nightcrawler MAP_REFRESH / authority daily jobs, and guest + Google + email OTP only.',
+    apkUrl: '/downloads/BetterRoads.apk',
+    apkSize: '37.7 MB',
+    sections: [
+      {
+        category: 'Map pipeline',
+        items: [
+          {
+            title: 'Collection-v3 only',
+            description:
+              'Phone uploads materialize through collection-v3; legacy traveldata is drain-only so retries cannot double-paint the map.',
+          },
+          {
+            title: 'Authority + OSM dual-key',
+            description:
+              'Segments link to OpenStreetMap ways without rewriting segment_key; dashed authority overlay shows who owns the stretch.',
+          },
+        ],
+      },
+      {
+        category: 'Ops & privacy',
+        items: [
+          {
+            title: 'Daily authority + map jobs',
+            description:
+              'Host cron refreshes responsibility directories and road metadata; Nightcrawler MAP_REFRESH keeps dual-key links and freshness SLOs current.',
+          },
+          {
+            title: 'Autopilot opt-in',
+            description:
+              'Hands-free recording defaults off; enable via betterroads_auto_journey_enabled when you want background journeys.',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '1.5.8',
     tag: 'v1.5.8',
     date: '28 October 2026',
-    isLatest: true,
+    isLatest: false,
     title: 'Autopilot Hands-Free Recording, Uncluttered UI & Sovereign Privacy',
     summary:
       'Autopilot drive detection is now active by default with background location support, the onboarding header is clean and spacious, admin UUID roadblocks are removed for all vehicle classes, and intrusive profile demographics are eliminated to protect contributor privacy.',
