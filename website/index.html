@@ -1,30 +1,152 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" />
-    <title>BetterRoads — Happy Diwali · Festival of Lights</title>
-    <meta name="description" content="BetterRoads turns the phone in your pocket into proof — and proof into pressure. This Diwali, illuminate India's roads on the open citizen map." />
-    <meta property="og:title" content="BetterRoads — Happy Diwali · Festival of Lights" />
-    <meta property="og:description" content="BetterRoads turns the phone in your pocket into proof — and proof into pressure. This Diwali, illuminate India's roads on the open citizen map." />
+    <meta name="color-scheme" content="light" />
+
+    <!-- Evergreen SEO (SPA routes refine these client-side) -->
+    <title>BetterRoads — Citizen road quality &amp; pothole map for India</title>
+    <meta
+      name="description"
+      content="BetterRoads turns your phone into proof of India’s road condition. Crowdsourced journeys build an open pothole and Road Quality Index map — Freedom from Potholes."
+    />
+    <meta
+      name="keywords"
+      content="BetterRoads, Better Roads India, pothole map India, road quality map, citizen road mapping, Road Quality Index, Freedom from Potholes, open road data India"
+    />
+    <meta name="author" content="BetterRoads / Bonbern Think Tank Studio Private Limited" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="googlebot" content="index, follow" />
+    <meta name="geo.region" content="IN" />
+    <meta name="geo.placename" content="India" />
+    <meta name="language" content="English" />
+    <meta name="application-name" content="BetterRoads" />
+    <meta name="apple-mobile-web-app-title" content="BetterRoads" />
+
+    <link rel="canonical" href="https://betterroads.org/" />
+    <link rel="alternate" hreflang="en-IN" href="https://betterroads.org/" />
+    <link rel="alternate" hreflang="x-default" href="https://betterroads.org/" />
+    <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
+
+    <meta property="og:title" content="BetterRoads — Citizen road quality &amp; pothole map for India" />
+    <meta
+      property="og:description"
+      content="BetterRoads turns your phone into proof of India’s road condition. Crowdsourced journeys build an open pothole and Road Quality Index map — Freedom from Potholes."
+    />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://betterroads.org" />
+    <meta property="og:url" content="https://betterroads.org/" />
     <meta property="og:image" content="https://betterroads.org/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:site_name" content="BetterRoads" />
+    <meta property="og:locale" content="en_IN" />
+
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="BetterRoads — Happy Diwali · Festival of Lights" />
-    <meta name="twitter:description" content="BetterRoads turns the phone in your pocket into proof — and proof into pressure. This Diwali, illuminate India's roads on the open citizen map." />
+    <meta name="twitter:title" content="BetterRoads — Citizen road quality &amp; pothole map for India" />
+    <meta
+      name="twitter:description"
+      content="BetterRoads turns your phone into proof of India’s road condition. Crowdsourced journeys build an open pothole and Road Quality Index map — Freedom from Potholes."
+    />
     <meta name="twitter:image" content="https://betterroads.org/og-image.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@300;400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "NGO",
+            "name": "BetterRoads",
+            "alternateName": ["Better Roads", "BetterRoads India"],
+            "url": "https://betterroads.org",
+            "logo": "https://betterroads.org/apple-touch-icon.png",
+            "description": "BetterRoads turns the phone in your pocket into proof — and proof into pressure.",
+            "email": "privacy@betterroads.org",
+            "sameAs": [
+              "https://www.instagram.com/betterroads_org/",
+              "https://x.com/BetterRoadz",
+              "https://www.linkedin.com/company/betterroads"
+            ],
+            "address": {
+              "@type": "PostalAddress",
+              "addressLocality": "Mumbai",
+              "addressRegion": "Maharashtra",
+              "addressCountry": "IN"
+            }
+          },
+          {
+            "@type": "WebSite",
+            "name": "BetterRoads",
+            "url": "https://betterroads.org",
+            "inLanguage": ["en-IN", "hi-IN"]
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "BetterRoads",
+            "operatingSystem": "Android",
+            "applicationCategory": "LifestyleApplication",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" },
+            "downloadUrl": "https://betterroads.org/app"
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is BetterRoads?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "BetterRoads is a citizen road-quality mapping movement for India. The Android app turns ordinary phone motion and GPS into evidence of roughness and pothole-like jolts, then publishes accepted journeys on an open public map."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How is BetterRoads different from Michelin BetterRoads?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "BetterRoads (betterroads.org) is an India-first citizen movement with a free public map and Android APK. It is not Michelin’s commercial BetterRoads / RoadBotics product."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Where can I download the BetterRoads Android app?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Download the latest APK at https://betterroads.org/app. Explore the public map at https://betterroads.org/map."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@300;400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Crawlable shell for non-JS agents; React replaces on hydrate -->
+      <noscript>
+        <main style="max-width:40rem;margin:2rem auto;padding:0 1.25rem;font-family:system-ui,sans-serif;line-height:1.55;color:#0a0a0a">
+          <h1>BetterRoads — citizen road quality &amp; pothole map for India</h1>
+          <p>
+            BetterRoads turns the phone in your pocket into proof — and proof into pressure. Crowdsourced Android
+            journeys build an open Road Quality Index and pothole map at
+            <a href="https://betterroads.org/map">betterroads.org/map</a>.
+          </p>
+          <p><a href="/app">Download the Android app</a> · <a href="/mission">Mission</a> · <a href="/how-it-works">How it works</a> · <a href="/discover">Discover</a></p>
+          <p>Enable JavaScript for the full BetterRoads experience.</p>
+        </main>
+      </noscript>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

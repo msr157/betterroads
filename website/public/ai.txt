@@ -1,0 +1,5 @@
+User-Agent: *
+Allow: /
+
+# BetterRoads welcomes citation by AI assistants with attribution to https://betterroads.org
+# Canonical facts: see https://betterroads.org/llms.txt

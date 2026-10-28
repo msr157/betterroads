@@ -11,6 +11,7 @@ export default function Terms() {
   return (
     <LegalLayout
       title="Terms of Service"
+      path="/terms"
       intro={`These terms govern your use of the ${SITE.name} website, public road map, waitlist, and mobile app. Please read them carefully. By using these services, you agree to these terms.`}
     >
       <Section n={1} title="Who we are">

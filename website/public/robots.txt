@@ -1,0 +1,26 @@
+# BetterRoads — https://betterroads.org
+User-agent: *
+Allow: /
+Disallow: /delete-account
+Disallow: /testmap
+Disallow: /concepts
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Amazonbot
+Allow: /
+
+Sitemap: https://betterroads.org/sitemap.xml

@@ -12,6 +12,7 @@ export default function Privacy() {
   return (
     <LegalLayout
       title="Privacy Policy"
+      path="/privacy"
       intro={`This policy explains what personal data ${SITE.name} collects when you join our waitlist or use the BetterRoads mobile app, why we collect it, how we use and protect it, and the rights you have under India's Digital Personal Data Protection Act, 2023.`}
     >
       <Section n={1} title="Data Fiduciary">

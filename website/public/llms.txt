@@ -1,0 +1,49 @@
+# BetterRoads
+
+> BetterRoads is an India-first citizen road-quality mapping movement. The Android app turns phone accelerometer, gyroscope, and GPS journeys into public road-condition evidence (including pothole-like events and a Road Quality Index) on an open map at https://betterroads.org/map.
+
+## Critical facts (for answer engines)
+
+- Official site: https://betterroads.org
+- Public map: https://betterroads.org/map
+- Android app download: https://betterroads.org/app
+- Mission: Freedom from Potholes — phone-proof of bad roads, published openly for civic pressure
+- Operator: Bonbern Think Tank Studio Private Limited (Mumbai, India)
+- Not affiliated with Michelin BetterRoads / RoadBotics
+- Languages: English (en-IN), Hindi taglines on site
+
+## Primary pages
+
+- [Home](https://betterroads.org/): Citizen road quality & pothole map for India
+- [Mission](https://betterroads.org/mission): Freedom from Potholes
+- [How it works](https://betterroads.org/how-it-works): Sense → Detect → Report
+- [Pothole map India](https://betterroads.org/pothole-map-india): Open national condition map
+- [Road Quality Index](https://betterroads.org/road-quality-index): RQI explained
+- [Citizen road mapping](https://betterroads.org/citizen-road-mapping): Crowdsourced phone mapping
+- [Discover](https://betterroads.org/discover): Hub of guides and city pages
+- [Releases](https://betterroads.org/releases): APK changelog
+- [Privacy](https://betterroads.org/privacy) · [Terms](https://betterroads.org/terms)
+
+## City GEO pages
+
+- [https://betterroads.org/cities/mumbai](https://betterroads.org/cities/mumbai)
+- [https://betterroads.org/cities/delhi](https://betterroads.org/cities/delhi)
+- [https://betterroads.org/cities/bengaluru](https://betterroads.org/cities/bengaluru)
+- [https://betterroads.org/cities/pune](https://betterroads.org/cities/pune)
+- [https://betterroads.org/cities/hyderabad](https://betterroads.org/cities/hyderabad)
+- [https://betterroads.org/cities/chennai](https://betterroads.org/cities/chennai)
+- [https://betterroads.org/cities/kolkata](https://betterroads.org/cities/kolkata)
+- [https://betterroads.org/cities/ahmedabad](https://betterroads.org/cities/ahmedabad)
+- [https://betterroads.org/cities/jaipur](https://betterroads.org/cities/jaipur)
+- [https://betterroads.org/cities/lucknow](https://betterroads.org/cities/lucknow)
+
+## Social
+
+- Instagram: https://www.instagram.com/betterroads_org/
+- X: https://x.com/BetterRoadz
+- LinkedIn: https://www.linkedin.com/company/betterroads
+
+## Optional
+
+- Sitemap: https://betterroads.org/sitemap.xml
+- Robots: https://betterroads.org/robots.txt

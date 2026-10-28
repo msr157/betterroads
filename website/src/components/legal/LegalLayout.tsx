@@ -1,11 +1,14 @@
 import { useEffect } from 'react';
 import { SITE, LEGAL } from '@/lib/constants';
+import SeoHead from '@/components/seo/SeoHead';
 
 type Props = {
   title: string;
   /** Short one-line summary shown under the title. */
   intro: string;
+  path: '/terms' | '/privacy' | '/delete-account';
   children: React.ReactNode;
+  noindex?: boolean;
 };
 
 /**
@@ -13,13 +16,19 @@ type Props = {
  * white / ink / saffron system. Scrolls to top on mount and provides a plain
  * "← Back to home" link (the pages are reached via full navigation, no router).
  */
-export default function LegalLayout({ title, intro, children }: Props) {
+export default function LegalLayout({ title, intro, path, children, noindex }: Props) {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
   return (
     <div className="min-h-viewport bg-paper text-ink">
+      <SeoHead
+        title={`${title} | BetterRoads`}
+        description={intro}
+        path={path}
+        noindex={noindex}
+      />
       {/* Header */}
       <header className="border-b border-line">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-6">

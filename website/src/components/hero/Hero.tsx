@@ -127,7 +127,13 @@ export default function Hero() {
           <div className="diwali-rule h-0.5 w-full opacity-90" />
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 text-center sm:text-left">
             <span className="eyebrow">A citizen movement for India&apos;s roads</span>
-            <div className="flex items-center gap-4 sm:gap-5">
+            <div className="flex flex-wrap items-center justify-center gap-4 sm:justify-end sm:gap-5">
+              <a href="/discover" className="eyebrow transition-colors hover:text-ink">
+                Discover
+              </a>
+              <a href="/mission" className="eyebrow transition-colors hover:text-ink">
+                Mission
+              </a>
               <a href="/privacy" className="eyebrow transition-colors hover:text-ink">
                 Privacy
               </a>

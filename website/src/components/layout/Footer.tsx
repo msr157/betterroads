@@ -31,16 +31,34 @@ export default function Footer() {
               Get App
             </a>
             <a
-              href="/releases"
-              className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
-            >
-              Changelog
-            </a>
-            <a
               href="/map"
               className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
             >
               Map
+            </a>
+            <a
+              href="/discover"
+              className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
+            >
+              Discover
+            </a>
+            <a
+              href="/mission"
+              className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
+            >
+              Mission
+            </a>
+            <a
+              href="/pothole-map-india"
+              className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
+            >
+              Pothole map
+            </a>
+            <a
+              href="/releases"
+              className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
+            >
+              Changelog
             </a>
             <a
               href="/privacy"
