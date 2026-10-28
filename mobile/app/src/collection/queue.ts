@@ -165,13 +165,18 @@ export async function flushCollectionQueue(): Promise<number> {
     try {
       const queued = JSON.parse(await entry.text()) as QueuedCollection;
       if (!ownerId || queued.payload.schemaVersion !== 3) { pending += 1; continue; }
-      if (queued.ownerId !== ownerId) {
-        queued.ownerId = ownerId;
-        entry.write(JSON.stringify(queued));
+      if (queued.ownerId != null && ownerId != null && queued.ownerId !== ownerId) {
+        pending += 1;
+        continue;
       }
       const result = await postCollection(queued);
-      if (result === 'received' || result === 'quarantined' || result === 'rejected') deleteQueuedFiles(entry, queued.payload);
-      else pending += 1;
+      if (result === 'received' || result === 'quarantined') deleteQueuedFiles(entry, queued.payload);
+      else if (result === 'rejected') {
+        // Keep a dead-letter copy for support; remove from active retry queue.
+        const dead = new File(collectionQueueDir(), `${queued.payload.sessionId}.rejected.json`);
+        dead.write(JSON.stringify({ ...queued, rejectedAt: Date.now() }));
+        deleteQueuedFiles(entry, queued.payload);
+      } else pending += 1;
     } catch { pending += 1; }
   }
   return pending;

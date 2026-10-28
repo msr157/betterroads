@@ -1,11 +1,17 @@
 import nodemailer from 'nodemailer';
 import { log } from './logger.js';
 
-const SMTP_HOST = process.env.SMTP_HOST || '100.82.107.228';
-const SMTP_PORT = Number(process.env.SMTP_PORT) || 587;
-const SMTP_USER = process.env.SMTP_USER || 'auth';
-const SMTP_PASS = process.env.SMTP_PASS || 'BetterRoadsAuth2026!';
-const SMTP_FROM = process.env.SMTP_FROM || '"BetterRoads" <auth@betterroads.org>';
+function requireEnv(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`${name} is required for email delivery.`);
+  return value;
+}
+
+const SMTP_HOST = () => requireEnv('SMTP_HOST');
+const SMTP_PORT = () => Number(process.env.SMTP_PORT) || 587;
+const SMTP_USER = () => requireEnv('SMTP_USER');
+const SMTP_PASS = () => requireEnv('SMTP_PASS');
+const SMTP_FROM = () => process.env.SMTP_FROM?.trim() || '"BetterRoads" <auth@betterroads.org>';
 
 type MailTransporter = ReturnType<typeof nodemailer.createTransport>;
 let transporter: MailTransporter | null = null;
@@ -13,12 +19,12 @@ let transporter: MailTransporter | null = null;
 function getTransporter(): MailTransporter {
   if (!transporter) {
     transporter = nodemailer.createTransport({
-      host: SMTP_HOST,
-      port: SMTP_PORT,
+      host: SMTP_HOST(),
+      port: SMTP_PORT(),
       secure: false, // port 587 with STARTTLS
       auth: {
-        user: SMTP_USER,
-        pass: SMTP_PASS,
+        user: SMTP_USER(),
+        pass: SMTP_PASS(),
       },
       tls: {
         rejectUnauthorized: false, // accommodate internal NetBird routing
@@ -103,7 +109,7 @@ Tip: If you do not see our emails in your inbox, please check your spam or junk 
 `;
 
     const info = await transport.sendMail({
-      from: SMTP_FROM,
+      from: SMTP_FROM(),
       to: normalizedEmail,
       subject,
       text,

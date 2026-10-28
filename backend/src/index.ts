@@ -56,6 +56,14 @@ app.use('*', corsMiddleware);
 app.use('/api/*', globalApiRateLimitMiddleware);
 app.use('/user/*', globalApiRateLimitMiddleware);
 
+let startupError: string | null = null;
+app.use('/api/*', async (c, next) => {
+  if (startupError && c.req.path !== '/api/health') {
+    return c.json({ ok: false, error: 'API starting up or migration failed. Retry shortly.' }, 503);
+  }
+  await next();
+});
+
 // ─── Routes ───────────────────────────────────────────────────────────────────
 
 /** Internal /health is used by Docker healthcheck, /api/health is used for debugging */
@@ -99,8 +107,6 @@ app.onError((err, c) => {
 
 // ─── Server ───────────────────────────────────────────────────────────────────
 
-let startupError: string | null = null;
-
 async function start() {
   log.info('STARTUP', 'Running database migrations...');
   await migrate(db, {
@@ -119,20 +125,24 @@ async function start() {
   }
 }
 
-start().catch((err) => {
-  log.error('STARTUP', 'Backend startup failed:', err);
-  startupError = err instanceof Error ? err.stack || err.message : String(err);
-});
-
-// Always serve, even if migrations failed, so we can see the error!
 const port = parseInt(process.env.PORT ?? '3000', 10);
-app.get('/api/debug/startup-error', (c) => c.json({ 
-  error: startupError,
-  databaseUrl: process.env.DATABASE_URL?.replace(/:[^:@]+@/, ':***@') 
-}));
 
-serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
-  log.info('SERVER', `betterroads-api listening on http://${info.address}:${info.port} (release: ${release})`);
-});
+function listen() {
+  serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
+    log.info('SERVER', `betterroads-api listening on http://${info.address}:${info.port} (release: ${release})`);
+  });
+}
+
+start()
+  .then(() => listen())
+  .catch((err) => {
+    log.error('STARTUP', 'Backend startup failed:', err);
+    startupError = err instanceof Error ? err.stack || err.message : String(err);
+    if (process.env.NODE_ENV === 'production') {
+      log.error('STARTUP', 'Refusing to serve API traffic after startup failure in production.');
+      process.exit(1);
+    }
+    listen();
+  });
 
 export default app;

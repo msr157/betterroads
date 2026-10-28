@@ -2,9 +2,21 @@ import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { devices, journeys, phoneOtps, emailOtps, userSessions, users } from '../db/schema.js';
+import {
+  collectionLabels,
+  collectionMarkers,
+  collectionRawObjects,
+  collectionSessions,
+  collectionWindows,
+  devices,
+  journeys,
+  phoneOtps,
+  emailOtps,
+  userSessions,
+  users,
+} from '../db/schema.js';
 import { createUserSession, hashToken, bearerToken, resolveUserSession } from '../lib/auth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { log } from '../lib/logger.js';
@@ -560,6 +572,25 @@ router.post('/sessions/revoke-all', async (c) => {
 router.delete('/me', zValidator('json', z.object({ confirmation: z.literal('DELETE') })), async (c) => {
   const auth = c.get('auth' as never) as NonNullable<Awaited<ReturnType<typeof resolveUserSession>>>;
   await db.transaction(async (tx) => {
+    const sessions = await tx
+      .select({ id: collectionSessions.id })
+      .from(collectionSessions)
+      .where(eq(collectionSessions.userId, auth.user.id));
+    const sessionIds = sessions.map((row) => row.id);
+    if (sessionIds.length > 0) {
+      const windows = await tx
+        .select({ id: collectionWindows.id })
+        .from(collectionWindows)
+        .where(inArray(collectionWindows.sessionId, sessionIds));
+      const windowIds = windows.map((row) => row.id);
+      if (windowIds.length > 0) {
+        await tx.delete(collectionLabels).where(inArray(collectionLabels.windowId, windowIds));
+      }
+      await tx.delete(collectionWindows).where(inArray(collectionWindows.sessionId, sessionIds));
+      await tx.delete(collectionMarkers).where(inArray(collectionMarkers.sessionId, sessionIds));
+      await tx.delete(collectionRawObjects).where(inArray(collectionRawObjects.sessionId, sessionIds));
+      await tx.delete(collectionSessions).where(inArray(collectionSessions.id, sessionIds));
+    }
     await tx.update(journeys).set({ userId: null, acceptedAt: null }).where(eq(journeys.userId, auth.user.id));
     await tx.update(devices).set({ userId: null }).where(eq(devices.userId, auth.user.id));
     await tx.delete(userSessions).where(eq(userSessions.userId, auth.user.id));

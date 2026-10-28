@@ -84,6 +84,8 @@ type Props = {
   onOpenFeedback: () => void;
   onFlushPending?: () => void;
   autoJourneyActive?: boolean;
+  autoJourneyEnabled?: boolean;
+  onToggleAutoJourney?: (enabled: boolean) => void;
 };
 
 export function JourneyDashboard({
@@ -103,6 +105,8 @@ export function JourneyDashboard({
   pendingCount,
   message,
   autoJourneyActive = false,
+  autoJourneyEnabled = false,
+  onToggleAutoJourney,
   onStartJourney,
   onStopJourney,
   onMarkRoadFeature,
@@ -345,6 +349,25 @@ export function JourneyDashboard({
                   </View>
                   {collectionMode === 'CONTROLLED_RESEARCH' && <Text selectable style={styles.experimentalNote}>Requires administrator authorization for installation {installationId || 'loading…'}. A passenger or research operator may add timestamp markers; the driver must not touch the phone.</Text>}
                 </View>
+                {onToggleAutoJourney ? (
+                  <View style={styles.choiceGroup}>
+                    <Text style={styles.choiceLabel}>Auto-record while moving</Text>
+                    <Pressable
+                      accessibilityRole="switch"
+                      accessibilityState={{ checked: autoJourneyEnabled }}
+                      disabled={recording || uploading}
+                      onPress={() => onToggleAutoJourney(!autoJourneyEnabled)}
+                      style={[styles.choiceChip, autoJourneyEnabled && styles.choiceChipActive]}
+                    >
+                      <Text style={[styles.choiceChipText, autoJourneyEnabled && styles.choiceChipTextActive]}>
+                        {autoJourneyEnabled ? 'On — starts after sustained movement' : 'Off — tap Start Journey only'}
+                      </Text>
+                    </Pressable>
+                    <Text style={styles.experimentalNote}>
+                      Off by default. When on, BetterRoads may start recording after GPS shows sustained movement. You can stop anytime.
+                    </Text>
+                  </View>
+                ) : null}
                 <View style={styles.choiceGroup}>
                   <Text style={styles.choiceLabel}>Vehicle subtype</Text>
                   <View style={styles.choiceRow}>

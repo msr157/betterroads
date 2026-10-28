@@ -5,8 +5,9 @@ import { INDIA_STATES } from '@/indiaLocations';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { JourneyRecorder, type CollectionRecorderSnapshot } from '@/journeyRecorder';
 import { AutoJourneyController, type AutoJourneyState } from '@/autoJourney';
-import { flushQueue as flushLegacyQueue, pendingCount as legacyPendingCount } from '@/upload';
+import { flushQueue as flushLegacyQueue, pendingCount as legacyPendingCount, uploadOrQueue } from '@/upload';
 import { collectionProfileIsCurrent, controlledCollectionIsAuthorized, flushCollectionQueue, pendingCollectionCount, uploadCollectionOrQueue } from '@/collection/queue';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { profileFor } from '@/collection/vehicleProfiles';
 import type { CollectionMode, VehicleType } from '@/types';
 import { getDeviceUuid } from '@/deviceId';
@@ -93,6 +94,8 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [autoJourneyState, setAutoJourneyState] = useState<AutoJourneyState>('idle');
+  const [autoJourneyEnabled, setAutoJourneyEnabled] = useState(false);
+  const [autoJourneyEpoch, setAutoJourneyEpoch] = useState(0);
   const initialProfile = profileFor('CAR');
   const [vehicleSubtype, setVehicleSubtype] = useState(initialProfile.subtypes[0]!);
   const [mountPosition, setMountPosition] = useState(initialProfile.mountPositions[0]!);
@@ -143,59 +146,77 @@ export default function App() {
     })();
   }, []);
 
-  // Start / restart the AutoJourneyController whenever the user signs in or changes.
+  // Auto-journey is opt-in (AsyncStorage). Default off — never silent-record.
   useEffect(() => {
-    // Tear down any previous controller first.
     const prev = autoControllerRef.current;
     if (prev) { void prev.destroy(); autoControllerRef.current = null; }
 
     if (!user) { setAutoJourneyState('idle'); return; }
 
-    const controller = new AutoJourneyController({
-      getConfig: () => {
-        const cfg = vehicleConfigRef.current;
-        return {
-          mode: cfg.collectionMode,
-          vehicleClass: cfg.vehicle,
-          vehicleSubtype: cfg.vehicleSubtype,
-          vehicleMetadata: cfg.vehicleMetadata,
-          mountPosition: cfg.mountPosition,
-        };
-      },
-      onStateChange: (state) => setAutoJourneyState(state),
-      onStarted: () => {
-        const recorder = autoControllerRef.current?.getRecorder() ?? null;
-        recorderRef.current = recorder;
-        if (recorder) setSnap({ ...recorder.snapshot() });
-        setPhase('recording');
-      },
-      onStopped: (result) => {
-        recorderRef.current = null;
-        setSnap(null);
-        setPhase('idle');
-        if (result === 'uploaded') {
-          setMessage('Auto-journey uploaded — thanks for contributing!');
-        } else if (result === 'queued') {
-          setMessage('Auto-journey saved — will upload when connected.');
-        } else if (result === 'too-short') {
-          // Silently discard — don't alarm the user with noise.
-        } else if (result === 'rejected') {
-          setMessage('Auto-journey was rejected by server (schema issue).');
-        }
-      },
-      onError: (msg) => setMessage(msg),
-      onPendingCountChanged: () => {
-        void (async () => {
-          setPending((await legacyPendingCount()) + pendingCollectionCount());
-        })();
-      },
+    let cancelled = false;
+    void (async () => {
+      const enabled = (await AsyncStorage.getItem('betterroads_auto_journey_enabled')) === '1';
+      if (cancelled || !enabled) {
+        setAutoJourneyState('idle');
+        return;
+      }
+
+      const controller = new AutoJourneyController({
+        getConfig: () => {
+          const cfg = vehicleConfigRef.current;
+          return {
+            mode: cfg.collectionMode,
+            vehicleClass: cfg.vehicle,
+            vehicleSubtype: cfg.vehicleSubtype,
+            vehicleMetadata: cfg.vehicleMetadata,
+            mountPosition: cfg.mountPosition,
+          };
+        },
+        onStateChange: (state) => setAutoJourneyState(state),
+        onStarted: () => {
+          const recorder = autoControllerRef.current?.getRecorder() ?? null;
+          recorderRef.current = recorder;
+          if (recorder) setSnap({ ...recorder.snapshot() });
+          setPhase('recording');
+        },
+        onStopped: (result) => {
+          recorderRef.current = null;
+          setSnap(null);
+          setPhase('idle');
+          if (result === 'uploaded') {
+            setMessage('Auto-journey uploaded — thanks for contributing!');
+          } else if (result === 'queued') {
+            setMessage('Auto-journey saved — will upload when connected.');
+          } else if (result === 'too-short') {
+            // Silently discard — don't alarm the user with noise.
+          } else if (result === 'rejected') {
+            setMessage('Auto-journey was rejected by server (schema issue).');
+          }
+        },
+        onError: (msg) => setMessage(msg),
+        onPendingCountChanged: () => {
+          void (async () => {
+            setPending((await legacyPendingCount()) + pendingCollectionCount());
+          })();
+        },
+      });
+
+      autoControllerRef.current = controller;
+      await controller.start();
+    })();
+
+    return () => {
+      cancelled = true;
+      void autoControllerRef.current?.destroy();
+      autoControllerRef.current = null;
+    };
+  }, [user, autoJourneyEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    void AsyncStorage.getItem('betterroads_auto_journey_enabled').then((value) => {
+      setAutoJourneyEnabled(value === '1');
     });
-
-    autoControllerRef.current = controller;
-    void controller.start();
-
-    return () => { void controller.destroy(); autoControllerRef.current = null; };
-  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   // Auto-flush pending collections on foregrounding or periodically if pending > 0
   useEffect(() => {
@@ -475,24 +496,37 @@ export default function App() {
         return;
       }
 
+      const travel = await recorder.buildTravelDataPayload(prepared.payload.sessionId);
       const result = await uploadCollectionOrQueue(prepared, () => recorder.acknowledgeSaved());
+      let mapResult: Awaited<ReturnType<typeof uploadOrQueue>> | null = null;
+      if (travel) {
+        try { mapResult = await uploadOrQueue(travel); } catch { mapResult = 'queued'; }
+      }
       recorderRef.current = null;
       setPending((await legacyPendingCount()) + pendingCollectionCount());
 
-      if (result === 'auth-expired') {
+      if (result === 'auth-expired' || mapResult === 'auth-expired') {
         setMessage(
           'Your session expired. The journey is saved; sign in again to upload it.',
         );
         setUser(null);
-      } else if (result === 'rejected') {
+      } else if (result === 'rejected' && (!travel || mapResult === 'rejected')) {
         setMessage(
-          'The server rejected this journey. It will not be retried.',
+          'The server rejected this journey. A local copy was kept for support.',
+        );
+      } else if (mapResult === 'uploaded' || mapResult === 'quarantined') {
+        setMessage(
+          mapResult === 'uploaded'
+            ? 'Journey uploaded — public map evidence updated when accepted.'
+            : 'Journey received for diagnostics; it may not affect public scores yet.',
         );
       } else if (result === 'quarantined') {
-        setMessage('Journey received for diagnostics, but it did not affect public road scores.');
+        setMessage('Research collection received for diagnostics.');
       } else if (result === 'uploaded') {
         setMessage(
-          `Collection uploaded — ${prepared.payload.featureWindows.length} sensor windows received for research.`,
+          travel
+            ? 'Research collection uploaded; map evidence is syncing.'
+            : `Collection uploaded — ${prepared.payload.featureWindows.length} sensor windows received for research.`,
         );
       } else {
         setMessage(
@@ -597,6 +631,12 @@ export default function App() {
         pendingCount={pending}
         message={message}
         autoJourneyActive={autoJourneyState === 'recording' || autoJourneyState === 'stopping'}
+        autoJourneyEnabled={autoJourneyEnabled}
+        onToggleAutoJourney={(enabled) => {
+          setAutoJourneyEnabled(enabled);
+          void AsyncStorage.setItem('betterroads_auto_journey_enabled', enabled ? '1' : '0');
+          setAutoJourneyEpoch((value) => value + 1);
+        }}
         onStartJourney={() => void startJourney()}
         onStopJourney={() => void stopJourney()}
         onFlushPending={() => void handleFlushPending()}

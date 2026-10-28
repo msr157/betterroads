@@ -207,8 +207,8 @@ router.post(
       }
 
       const [ownedDevice] = await db.select({ id: devices.id, userId: devices.userId }).from(devices).where(eq(devices.deviceUuid, device.uuid)).limit(1);
-      if (ownedDevice && ownedDevice.userId !== userId) {
-        await db.update(devices).set({ userId, lastSeenAt: sql`now()` }).where(eq(devices.id, ownedDevice.id));
+      if (ownedDevice && ownedDevice.userId != null && ownedDevice.userId !== userId) {
+        return c.json({ ok: false, error: 'This device is already linked to another BetterRoads account.' }, 409);
       }
 
       const quality = evaluateJourneyQuality(payload);
@@ -236,7 +236,7 @@ router.post(
           target: devices.deviceUuid,
           set: {
             lastSeenAt: sql`now()`,
-            userId,
+            userId: sql`coalesce(${devices.userId}, ${userId})`,
             model: device.model ?? sql`${devices.model}`,
             appVersion: device.appVersion ?? sql`${devices.appVersion}`,
             journeyCount: sql`${devices.journeyCount} + 1`,

@@ -10,26 +10,6 @@ export default function Login({ onConnect }: { onConnect: (token: string) => voi
 
   const ready = username.trim().length > 0 && password.length > 0;
 
-  async function encryptPayload(data: any) {
-    const enc = new TextEncoder();
-    const keyMaterial = await crypto.subtle.importKey(
-      "raw",
-      enc.encode("BetterRoadsAdminSecureKey2026!@#"), // 32 bytes
-      { name: "AES-GCM" },
-      false,
-      ["encrypt"]
-    );
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const encrypted = await crypto.subtle.encrypt(
-      { name: "AES-GCM", iv },
-      keyMaterial,
-      enc.encode(JSON.stringify(data))
-    );
-    const ivHex = Array.from(iv).map((b) => b.toString(16).padStart(2, '0')).join('');
-    const encHex = Array.from(new Uint8Array(encrypted)).map((b) => b.toString(16).padStart(2, '0')).join('');
-    return ivHex + ":" + encHex;
-  }
-
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!ready || busy) return;
@@ -37,8 +17,10 @@ export default function Login({ onConnect }: { onConnect: (token: string) => voi
     setBusy(true);
     setError('');
     try {
-      const payload = await encryptPayload({ username: username.trim(), password });
-      const res = await apiPost<LoginResponse>('/api/admin/auth/login', { payload });
+      const res = await apiPost<LoginResponse>('/api/admin/auth/login', {
+        username: username.trim(),
+        password,
+      });
       onConnect(res.token);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
@@ -96,7 +78,7 @@ export default function Login({ onConnect }: { onConnect: (token: string) => voi
         </form>
 
         <p className="mt-4 text-center text-xs text-ink-3">
-          Your session is kept in this browser only.
+          Your session is kept in this browser only. Credentials travel over HTTPS.
         </p>
       </div>
     </div>

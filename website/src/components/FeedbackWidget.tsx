@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
-
-const API_URL = 'https://betterroads.org/api/public';
+import { API_URL } from '@/lib/constants';
 
 export default function FeedbackWidget() {
   const [open, setOpen] = useState(false);
@@ -36,7 +35,7 @@ export default function FeedbackWidget() {
       let location = 'Unknown';
       try { location = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch(err) {}
 
-      const res = await fetch(`${API_URL}/feedback`, {
+      const res = await fetch(`${API_URL}/api/public/feedback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, email, category, description, source: 'website', deviceOs, location })

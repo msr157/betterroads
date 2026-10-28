@@ -156,31 +156,13 @@ export async function enterBetterRoads(): Promise<UserProfile> {
     await cacheUser(result.user);
     return result.user;
   } catch (error) {
-    // If offline or previewing without backend CORS, restore cached or create local guest profile
+    // Offline: restore a previously authenticated cache only. Never mint a fake token.
     const existing = await cachedUser();
-    if (existing) return existing;
-
-    const cleanUuid = deviceUuid.replace(/[^a-zA-Z0-9]/g, '');
-    const shortCode = (cleanUuid.slice(0, 6) || 'CONTRIB').toUpperCase();
-    const fallbackUser: UserProfile = {
-      id: 1001,
-      publicId: `BR-${shortCode}`,
-      username: `contributor_${shortCode.toLowerCase()}`,
-      name: 'Contributor',
-      email: null,
-      phone: null,
-      googleLinked: false,
-      phoneLinked: false,
-      dateOfBirth: null,
-      age: null,
-      gender: null,
-      genderSelfDescription: null,
-      city: null,
-      publicLeaderboard: false,
-    };
-    await setStorageItem(TOKEN_KEY, `session_${cleanUuid}`);
-    await cacheUser(fallbackUser);
-    return fallbackUser;
+    const token = await getToken();
+    if (existing && token && !token.startsWith('session_')) return existing;
+    throw error instanceof Error
+      ? error
+      : new Error('Could not reach BetterRoads. Connect to the internet and try again.');
   }
 }
 

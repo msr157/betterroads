@@ -35,8 +35,10 @@ just the upload key, so it can be reset if ever lost.
 | Privacy policy URL on the store listing **and** in-app reachable | ✅ https://betterroads.org/privacy — updated with a "BetterRoads mobile app" section covering location, motion sensors, install UUID. **Deploy the website before submitting.** |
 | Data safety form | Fill using §4 below |
 | Account deletion policy | Required because the app creates a device-linked contributor account. Users can delete the account in Profile; use https://betterroads.org/delete-account as the Play web URL. |
-| Background location declaration | N/A — we request foreground `ACCESS_FINE_LOCATION` only, no background location, no foreground service. This avoids Play's hardest review track. |
-| Sensitive-permission video declaration | N/A (only needed for background location / SMS / call log) |
+| Foreground service (location) | **Required** — Android journeys use a user-started `FOREGROUND_SERVICE_TYPE_LOCATION` service with an ongoing notification so recording can continue with the screen locked. Declare FGS location in Play Console; do **not** claim “no foreground service”. |
+| Background location declaration | N/A for `ACCESS_BACKGROUND_LOCATION` — we use foreground location + FGS, not the background-location permission. |
+| Sensitive-permission video declaration | Provide a short demo of Start Journey → notification → screen lock → Stop if Play asks for FGS evidence. |
+| Auto-record | Optional, **off by default**. Users must enable “Auto-record while moving” in-app. Data safety copy must match. |
 | Ads declaration | "No ads" |
 
 ## 3. Developer account gotchas (check BEFORE you start)

@@ -14,10 +14,18 @@ import { STANDARD_GRAVITY_MS2 } from '@/collection/orientation';
 import { profileFor, validateVehicleSelection, type VehicleProfile } from '@/collection/vehicleProfiles';
 import { encodeRawWindows, type PreparedCollection } from '@/collection/rawEncoding';
 import { MotionFilter, MOTION_ALGORITHM_VERSION, type MotionState, type QualityFix } from '@/motionFilter';
-import { haversineM } from '@/sensorEngine';
+import { haversineM, SensorEngine } from '@/sensorEngine';
 import { getDeviceUuid } from '@/deviceId';
 import { APP_VERSION } from '@/config';
-import type { CollectionMarkerV1, CollectionMode, CollectionSessionV3, FeatureWindowV1, LocationPoint, VehicleClass } from '@/types';
+import type {
+  CollectionMarkerV1,
+  CollectionMode,
+  CollectionSessionV3,
+  FeatureWindowV1,
+  LocationPoint,
+  TravelDataPayload,
+  VehicleClass,
+} from '@/types';
 
 const SENSOR_INTERVAL_MS = 20;
 export const COLLECTION_CONSENT_VERSION = 'collection-consent-v1';
@@ -44,6 +52,7 @@ export type CollectionRecorderSnapshot = {
 export class JourneyRecorder {
   private readonly profile: VehicleProfile;
   private readonly collector: CollectionEngine;
+  private readonly legacyScorer: SensorEngine;
   private readonly motion = new MotionFilter();
   private readonly accelClock = new SensorClock();
   private readonly gyroClock = new SensorClock();
@@ -61,14 +70,8 @@ export class JourneyRecorder {
     if (!session) return null;
     const currentUserId = await getCurrentUserId();
     if (session.config.ownerId !== currentUserId) {
-      if (currentUserId) {
-        session.config.ownerId = currentUserId;
-      } else {
-        // Do not leave an account's recorder running after a logout or account
-        // switch. Keep its journal intact so the owner can finish it later.
-        if (session.running) await nativeRecorder().stop();
-        throw new Error('A saved journey belongs to another account. Sign in to that account to finish it.');
-      }
+      if (session.running) await nativeRecorder().stop();
+      throw new Error('A saved journey belongs to another account. Sign in to that account to finish it.');
     }
     if (!session.running && hasQueuedCollection(session.id)) {
       await nativeRecorder().clear(session.id);
@@ -97,9 +100,15 @@ export class JourneyRecorder {
   private replay(row: JournalRow): void {
     this.lastReplayAt = Math.max(this.lastReplayAt, row[1]);
     if (row[0] === 'a') {
-      replaySensor(row, this.accelClock, (t, us, value) => this.collector.addAccelerometer(t, us, value));
+      replaySensor(row, this.accelClock, (t, us, value) => {
+        this.collector.addAccelerometer(t, us, value);
+        this.legacyScorer.addAccelSample({ t, x: value.x, y: value.y, z: value.z });
+      });
     } else if (row[0] === 'g') {
-      replaySensor(row, this.gyroClock, (t, us, value) => this.collector.addGyroscope(t, us, value));
+      replaySensor(row, this.gyroClock, (t, us, value) => {
+        this.collector.addGyroscope(t, us, value);
+        this.legacyScorer.addGyroSample(t, value.z);
+      });
     } else if (row[0] === 'l') {
       this.addLocation({ timestamp: Math.round(row[1]), coords: {
         latitude: row[2], longitude: row[3], accuracy: row[4], speed: row[5],
@@ -140,6 +149,7 @@ export class JourneyRecorder {
     );
     if (selectionErrors.length > 0) throw new Error(selectionErrors.join(', '));
     this.collector = new CollectionEngine(this.profile, () => Crypto.randomUUID());
+    this.legacyScorer = new SensorEngine(config.vehicleClass, () => Crypto.randomUUID());
   }
 
   static async requestPermissions(): Promise<boolean> {
@@ -182,11 +192,13 @@ export class JourneyRecorder {
       this.accelSub = Accelerometer.addListener(({ x, y, z, timestamp }) => {
         const clocked = this.accelClock.map(timestamp);
         if (!clocked) return;
-        this.collector.addAccelerometer(clocked.epochMs, clocked.monotonicUs, {
+        const value = {
           x: x * STANDARD_GRAVITY_MS2,
           y: y * STANDARD_GRAVITY_MS2,
           z: z * STANDARD_GRAVITY_MS2,
-        });
+        };
+        this.collector.addAccelerometer(clocked.epochMs, clocked.monotonicUs, value);
+        this.legacyScorer.addAccelSample({ t: clocked.epochMs, ...value });
       });
     } catch {
       // Sensor availability is represented by zero cadence and quarantined by the server.
@@ -197,6 +209,7 @@ export class JourneyRecorder {
         const clocked = this.gyroClock.map(timestamp);
         if (!clocked) return;
         this.collector.addGyroscope(clocked.epochMs, clocked.monotonicUs, { x, y, z });
+        this.legacyScorer.addGyroSample(clocked.epochMs, z);
       });
     } catch {
       // Sensor availability is represented by zero cadence and quarantined by the server.
@@ -378,6 +391,15 @@ export class JourneyRecorder {
       }
       this.lastAcceptedAt = accepted.t;
       this.lastAcceptedFix = accepted;
+      this.legacyScorer.addGpsFix({
+        t: accepted.t,
+        lat: accepted.lat,
+        lon: accepted.lon,
+        speedKmh: accepted.speedKmh,
+        altitudeM: accepted.altitudeM,
+        heading: accepted.heading,
+        accuracyM: accepted.accuracyM,
+      });
       this.locationSamples.push({
         timestamp: accepted.t,
         lat: accepted.lat,
@@ -388,6 +410,71 @@ export class JourneyRecorder {
         altitudeM: accepted.altitudeM,
       });
     }
+  }
+
+  /** Legacy traveldata payload for public map / RQI (STANDARD journeys only). */
+  async buildTravelDataPayload(sessionId: string): Promise<TravelDataPayload | null> {
+    if (this.config.mode !== 'STANDARD') return null;
+    this.legacyScorer.finish();
+    const start = this.locationSamples[0];
+    const end = this.locationSamples[this.locationSamples.length - 1];
+    if (!start || !end || this.legacyScorer.segments.length === 0) return null;
+    const durationS = Math.max(1, Math.round((end.timestamp - start.timestamp) / 1000));
+    const movingDurationS = Math.max(0, Math.round(this.movingDurationMs / 1000));
+    const meanAccuracyM = this.motion.reliableFixCount > 0
+      ? this.motion.accuracySum / this.motion.reliableFixCount
+      : 1_000;
+    const accuracies = this.locationSamples.map((sample) => sample.accuracyM).filter(Number.isFinite);
+    return {
+      schemaVersion: 2,
+      device: {
+        uuid: await getDeviceUuid(),
+        platform: Platform.OS === 'ios' ? 'ios' : 'android',
+        model: Device.modelName ?? undefined,
+        appVersion: APP_VERSION,
+      },
+      journey: {
+        id: sessionId,
+        startedAt: Math.round(this.startedAt),
+        endedAt: Math.round(end.timestamp),
+        distanceM: this.distanceM,
+        durationS,
+        avgSpeedKmh: movingDurationS > 0 ? (this.distanceM / 1000) / (movingDurationS / 3600) : 0,
+        vehicleType: this.config.vehicleClass,
+        phoneMountPosition: this.config.mountPosition,
+        baseFloorRms: this.legacyScorer.baseFloorRms,
+        rqiScore: Math.round(
+          this.legacyScorer.segments.reduce((sum, segment) => sum + segment.rqiScore, 0)
+            / this.legacyScorer.segments.length,
+        ),
+        startLat: start.lat,
+        startLon: start.lon,
+        endLat: end.lat,
+        endLon: end.lon,
+        movingDurationS,
+        stationaryDurationS: Math.max(0, durationS - movingDurationS),
+        detectionAlgorithmVersion: 'sensor-engine-v1',
+        fixQuality: {
+          reliableFixCount: this.motion.reliableFixCount,
+          rejectedFixCount: this.motion.rejectedFixCount,
+          meanAccuracyM,
+          bestAccuracyM: accuracies.length ? Math.min(...accuracies) : meanAccuracyM,
+          worstAccuracyM: accuracies.length ? Math.max(...accuracies) : meanAccuracyM,
+        },
+      },
+      segments: this.legacyScorer.segments,
+      events: this.legacyScorer.events,
+      locationSamples: this.locationSamples.map((sample) => ({
+        lat: sample.lat,
+        lon: sample.lon,
+        timestamp: sample.timestamp,
+        accuracyM: sample.accuracyM,
+        speedKmh: sample.speedKmh,
+      })),
+      path: this.locationSamples
+        .filter((_, index) => index % 2 === 0)
+        .map((sample) => [sample.lon, sample.lat, sample.timestamp] as [number, number, number]),
+    };
   }
 
   private attachLocation(window: FeatureWindowV1): FeatureWindowV1 {

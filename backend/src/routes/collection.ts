@@ -84,8 +84,8 @@ router.post(
     }
 
     const [ownedDevice] = await db.select().from(devices).where(eq(devices.deviceUuid, input.device.uuid)).limit(1);
-    if (ownedDevice && ownedDevice.userId !== userId) {
-      await db.update(devices).set({ userId, lastSeenAt: sql`now()` }).where(eq(devices.id, ownedDevice.id));
+    if (ownedDevice && ownedDevice.userId != null && ownedDevice.userId !== userId) {
+      return c.json({ ok: false, error: 'This device is already linked to another BetterRoads account.' }, 409);
     }
 
     let authorizationSource = 'STANDARD_ACCOUNT';
@@ -106,7 +106,12 @@ router.post(
       appVersion: input.device.appVersion, defaultVehicleType: input.vehicleClass,
     }).onConflictDoUpdate({
       target: devices.deviceUuid,
-      set: { userId, lastSeenAt: sql`now()`, model: input.device.model ?? sql`${devices.model}`, appVersion: input.device.appVersion },
+      set: {
+        userId: sql`coalesce(${devices.userId}, ${userId})`,
+        lastSeenAt: sql`now()`,
+        model: input.device.model ?? sql`${devices.model}`,
+        appVersion: input.device.appVersion,
+      },
     }).returning({ id: devices.id });
 
     await db.insert(collectionSessions).values({
