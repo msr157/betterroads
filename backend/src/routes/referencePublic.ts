@@ -265,7 +265,8 @@ async function searchFieldUnits(district: string, rawNh: string, state: string) 
  * Schedule (MoRTH) rows have no geometry — never invent polylines for them.
  */
 router.get(
-  '/roads.geojson',
+  // Avoid `.geojson` suffix — Hono treats dotted last segments as static-like and 404s.
+  '/roads-geojson',
   zValidator('query', z.object({
     nh: z.string().trim().max(120).optional(),
     state: z.string().trim().max(80).optional(),

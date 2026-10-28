@@ -10,11 +10,13 @@ RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
 WORKDIR /build
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
 COPY website/package.json ./website/
+COPY packages/design-tokens/package.json ./packages/design-tokens/
 
 # Install dependencies (frozen-lockfile if it exists, otherwise normal install)
 RUN pnpm install
 
-# Copy source code
+# Copy source code (design-tokens is a workspace dep of website)
+COPY packages/design-tokens/ ./packages/design-tokens/
 COPY website/ ./website/
 
 # Build the website

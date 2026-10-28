@@ -291,7 +291,7 @@ export async function fetchAuthorityRoadsGeojson(
   if (nh.trim()) params.set('nh', nh.trim());
   if (state.trim()) params.set('state', state.trim());
   if (bbox) params.set('bbox', `${bbox.minLon},${bbox.minLat},${bbox.maxLon},${bbox.maxLat}`);
-  const res = await fetch(`${API_URL}/api/public/reference/roads.geojson?${params}`, { signal });
+  const res = await fetch(`${API_URL}/api/public/reference/roads-geojson?${params}`, { signal });
   const body = await res.json();
   if (!res.ok && !body?.disclaimer) throw new Error('authority geometry failed');
   return body;

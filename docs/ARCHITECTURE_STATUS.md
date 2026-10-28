@@ -64,7 +64,7 @@ There is one important distinction:
   `segment_osm_links` and are written **only** when
   `OSM_MAP_MATCH_ENABLED=true` (Nightcrawler / `runOsmMapMatch`). Matching
   never deletes or renames cell keys — citizen history is preserved.
-- Authority / OSM geometry overlay: `GET /api/public/reference/roads.geojson`
+- Authority / OSM geometry overlay: `GET /api/public/reference/roads-geojson`
   paints dashed amber under RQI. MoRTH schedule rows have **no invented
   geometry**. When both layers are visible, RQI is accepted-journey evidence;
   amber is reference only (see AuthorityLookup conflict copy).

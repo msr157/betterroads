@@ -4,7 +4,8 @@
 
 ### P3 — authority overlay / OSM dual-key / SLOs / ML guard
 - `reference.roads.geometry` (+ bbox) and `segment_osm_links` dual-key table (`0020`).
-- Public `GET /api/public/reference/roads.geojson` + MapPage dashed amber authority layer; AuthorityLookup conflict/attribution copy.
+- Public `GET /api/public/reference/roads-geojson` + MapPage dashed amber authority layer; AuthorityLookup conflict/attribution copy.
+- Website Docker build includes `@betterroads/design-tokens` workspace package.
 - OSM way match behind `OSM_MAP_MATCH_ENABLED` (Nightcrawler step); never rewrites `segment_key`.
 - Nightcrawler upserts SLO hours; admin alerts: `nightcrawler-stale`, `reference-sync-stale`; Overview shows SLOs.
 - `modelPaintGuard` blocks EXPERIMENT/TRAINING from public paint; materialize documents no registry read.
