@@ -60,3 +60,19 @@ test('weak fixes never become scoring points', () => {
     assert.equal(result.committed.length, 0);
   }
 });
+
+test('urban GPS within scoring accuracy can commit while moving', () => {
+  const filter = new MotionFilter();
+  let committed = 0;
+  for (let i = 0; i < 6; i++) {
+    committed += filter.add({
+      ...base,
+      t: 1_700_000_000_000 + i * 3_000,
+      lat: base.lat + i * 0.0001,
+      speedKmh: 12,
+      accuracyM: 30,
+    }).committed.length;
+  }
+  assert.equal(filter.state, 'moving');
+  assert.ok(committed >= 3);
+});

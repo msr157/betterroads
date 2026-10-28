@@ -6,9 +6,11 @@ import android.os.Build
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.functions.Queues
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedInputStream
 import java.io.File
-import java.io.RandomAccessFile
+import java.io.FileInputStream
 import java.util.UUID
 
 /** All journal operations and callbacks share this monitor. No bridge event buffering. */
@@ -50,9 +52,12 @@ class RoadRecorderModule : Module() {
         try {
           val intent = Intent(context, RecordingService::class.java)
           if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
-        }
-        catch (e: Exception) {
-          Journal.metadata(context).delete(); Journal.samples(context).delete(); throw e
+        } catch (e: Exception) {
+          Journal.metadata(context).delete(); Journal.samples(context).delete()
+          throw IllegalStateException(
+            "Could not start background recording. Keep BetterRoads open, grant location permission, then try again. (${e.message})",
+            e,
+          )
         }
         value.toString()
       }
@@ -64,27 +69,54 @@ class RoadRecorderModule : Module() {
     AsyncFunction("read") { offset: Double ->
       synchronized(Journal.lock) {
         try {
-          val rows = org.json.JSONArray()
-          RandomAccessFile(Journal.samples(context), "r").use { file ->
-            if (offset < 0 || offset > file.length()) {
-              throw IllegalArgumentException("Invalid journal offset: $offset (file size: ${file.length()})")
-            }
-            file.seek(offset.toLong())
-            var count = 0
-            while (count < 1000 && file.filePointer < file.length()) {
-              val before = file.filePointer
-              val line = file.readLine() ?: break
-              // A process death may leave an incomplete final record. Do not invent a sample.
-              try { rows.put(org.json.JSONArray(line)) }
-              catch (e: Exception) {
-                android.util.Log.w("RoadRecorderModule", "Skipping corrupt line at $before: ${e.message}")
-                file.seek(before)
-                break
-              }
-              count++
-            }
-            JSONObject().put("rows", rows).put("offset", file.filePointer).toString()
+          val file = Journal.samples(context)
+          val start = offset.toLong()
+          if (!file.exists()) {
+            return@synchronized JSONObject().put("rows", JSONArray()).put("offset", 0).toString()
           }
+          if (start < 0 || start > file.length()) {
+            throw IllegalArgumentException("Invalid journal offset: $offset (file size: ${file.length()})")
+          }
+          val rows = JSONArray()
+          var consumed = 0L
+          FileInputStream(file).use { raw ->
+            raw.channel.position(start)
+            BufferedInputStream(raw, 64 * 1024).use { input ->
+              val line = StringBuilder()
+              var lineStart = 0L
+              var count = 0
+              while (count < 1000) {
+                val code = input.read()
+                if (code < 0) {
+                  // Incomplete final record at EOF — leave offset at the start of that line.
+                  consumed = lineStart
+                  break
+                }
+                consumed += 1
+                if (code == '\n'.code) {
+                  val text = line.toString()
+                  line.setLength(0)
+                  if (text.isEmpty()) {
+                    lineStart = consumed
+                    continue
+                  }
+                  try {
+                    rows.put(JSONArray(text))
+                    count++
+                    lineStart = consumed
+                  } catch (e: Exception) {
+                    android.util.Log.w("RoadRecorderModule", "Stopping at corrupt journal line: ${e.message}")
+                    // Do not invent a sample; next read resumes at this line start.
+                    consumed = lineStart
+                    break
+                  }
+                } else {
+                  line.append(code.toChar())
+                }
+              }
+            }
+          }
+          JSONObject().put("rows", rows).put("offset", start + consumed).toString()
         } catch (e: Exception) {
           android.util.Log.e("RoadRecorderModule", "Failed to read journal", e)
           throw IllegalStateException("Failed to read journal at offset $offset: ${e.message}", e)

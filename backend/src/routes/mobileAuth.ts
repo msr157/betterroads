@@ -398,6 +398,9 @@ router.post('/auth/email/verify-otp', rateLimitMiddleware, zValidator('json', z.
       }
     }
 
+    // Consume this OTP and any other active codes for the email so they cannot be replayed.
+    await db.delete(emailOtps).where(eq(emailOtps.email, email));
+
     const session = await createUserSession(user.id, c.req.header('user-agent'));
     return c.json({ ok: true, isNewUser, ...session, user: publicUser(user) });
   } catch (error) {
@@ -491,6 +494,7 @@ router.post('/auth/email/link', rateLimitMiddleware, zValidator('json', z.object
       return c.json({ ok: false, error: 'That email is already linked to another BetterRoads account.' }, 409);
     }
 
+    await db.delete(emailOtps).where(eq(emailOtps.email, email));
     const [user] = await db.update(users).set({ email, updatedAt: sql`now()` }).where(eq(users.id, auth.user.id)).returning();
     return c.json({ ok: true, user: publicUser(user) });
   } catch (error) {

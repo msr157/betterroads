@@ -21,6 +21,7 @@ import {
 } from '../lib/collectionSchema.js';
 import { evaluateCollectionQuality } from '../lib/collectionQuality.js';
 import { isInIndia } from '../lib/india.js';
+import { materializeCollectionJourney } from '../lib/materializeCollectionJourney.js';
 import { collectionObjectStorageConfigured, presignRawUpload, verifyRawObject } from '../lib/objectStorage.js';
 import { SERVER_VEHICLE_PROFILES, serverProfileFor } from '../lib/vehicleProfiles.js';
 import { collectionRateLimitMiddleware } from '../middleware/rateLimit.js';
@@ -227,7 +228,7 @@ router.post(
       }
     }
 
-    await db.transaction(async (tx) => {
+    const materialized = await db.transaction(async (tx) => {
       if (payload.featureWindows.length > 0) {
         await tx.insert(collectionWindows).values(payload.featureWindows.map((window) => ({
           id: window.windowId, sessionId, encounterId: window.encounterId, kind: window.kind,
@@ -258,13 +259,30 @@ router.post(
         },
         sensorQuality: payload.quality, locationSamples: payload.locationSamples, completedAt: sql`now()`,
       }).where(and(eq(collectionSessions.id, sessionId), eq(collectionSessions.userId, userId)));
+
+      // Bridge STANDARD / RECEIVED collections into the public journeys map path so
+      // dual-upload from older clients is not required for map updates.
+      if (quality.status === 'RECEIVED' && payload.collection.mode === 'STANDARD') {
+        try {
+          return await materializeCollectionJourney(tx, payload, userId, session.deviceId);
+        } catch (error) {
+          log.error('COLLECTION_MATERIALIZE', `Failed to materialize session ${sessionId}`, error);
+          throw error;
+        }
+      }
+      return null;
     });
 
-    log.info('COLLECTION', `Session complete: sessionId=${sessionId}, status=${quality.status}, windows=${payload.featureWindows.length}, markers=${payload.markers.length}`);
+    log.info(
+      'COLLECTION',
+      `Session complete: sessionId=${sessionId}, status=${quality.status}, windows=${payload.featureWindows.length}, markers=${payload.markers.length}`
+        + (materialized ? `, mapJourney=${materialized.journeyId} segments=${materialized.segments} events=${materialized.events}` : ''),
+    );
 
     return c.json({
       ok: true, status: quality.status === 'RECEIVED' ? 'received' : 'quarantined', sessionId,
       ...(quality.reasons.length > 0 ? { quarantineReasons: quality.reasons } : {}),
+      ...(materialized ? { mapJourneyId: materialized.journeyId, mapSegments: materialized.segments, mapEvents: materialized.events } : {}),
     });
   },
 );

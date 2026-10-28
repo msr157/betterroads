@@ -31,7 +31,7 @@ export function evaluateCollectionQuality(payload: CollectionSessionV3): Collect
   if (payload.timing.movingDurationMs < 20_000) reasons.push('MOVING_DURATION_BELOW_20_SECONDS');
   if (payload.journey.acceptedDistanceM < 100) reasons.push('ACCEPTED_DISTANCE_BELOW_100_METRES');
   if (payload.quality.reliableFixCount < 5 || payload.locationSamples.length < 5) reasons.push('FEWER_THAN_FIVE_RELIABLE_FIXES');
-  if (payload.quality.meanAccuracyM > 25) reasons.push('MEAN_GPS_ACCURACY_ABOVE_25_METRES');
+  if (payload.quality.meanAccuracyM > 35) reasons.push('MEAN_GPS_ACCURACY_ABOVE_35_METRES');
   if (payload.quality.effectiveAccelHz < 40 || payload.quality.effectiveAccelHz > 60) reasons.push('ACCELEROMETER_CADENCE_OUTSIDE_40_60_HZ');
   if (payload.quality.effectiveGyroHz < 40 || payload.quality.effectiveGyroHz > 60) reasons.push('GYROSCOPE_CADENCE_OUTSIDE_40_60_HZ');
   if (payload.quality.accelMissingRatio > 0.2) reasons.push('ACCELEROMETER_MISSING_RATIO_ABOVE_20_PERCENT');

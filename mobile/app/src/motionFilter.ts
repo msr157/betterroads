@@ -4,7 +4,8 @@ export type MotionState = 'acquiring' | 'stationary' | 'moving' | 'temporary-sto
 
 export const MOTION_ALGORITHM_VERSION = 'motion-v2.0';
 export const MAX_FIX_ACCURACY_M = 50;
-export const SCORING_ACCURACY_M = 25;
+/** Urban canyon GPS often sits 25–35 m; scoring at 25 discarded usable path. */
+export const SCORING_ACCURACY_M = 35;
 const MAX_SPEED_KMH = 180;
 const MOVING_SPEED_KMH = 5;
 const STOP_SPEED_KMH = 2;

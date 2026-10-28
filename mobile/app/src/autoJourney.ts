@@ -25,7 +25,8 @@ import type { CollectionMode, VehicleClass } from '@/types';
 const MOVING_KMH = 8;
 const STOP_KMH = 3;
 const FAST_FIX_THRESHOLD = 4;
-const TRIGGER_STOP_MS = 45_000;
+/** Traffic lights / short stops must not end the journey; require ~3 min stopped. */
+const TRIGGER_STOP_MS = 180_000;
 const MIN_JOURNEY_MS = 60_000;
 const MAX_JOURNEY_MS = 5 * 60 * 60 * 1_000;
 const SNIFF_MAX_ACCURACY_M = 80;
@@ -204,7 +205,7 @@ export class AutoJourneyController {
     try {
       const prepared = await recorder.stop();
       if (!prepared) {
-        await recorder.acknowledgeSaved();
+        // Keep the native journal until the user confirms discard — never wipe silently.
         this.cb.onStopped('too-short');
         this.setState('sniffing');
         void this.startSniffing();

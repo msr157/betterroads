@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import * as Location from 'expo-location';
 import { INDIA_STATES } from '@/indiaLocations';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
@@ -188,7 +188,8 @@ export default function App() {
           } else if (result === 'queued') {
             setMessage('Auto-journey saved — will upload when connected.');
           } else if (result === 'too-short') {
-            // Silently discard — don't alarm the user with noise.
+            setMessage('Auto-journey was too short for upload. Saved recording kept until you discard it.');
+            promptDiscardSavedJournal();
           } else if (result === 'rejected') {
             setMessage('Auto-journey was rejected by server (schema issue).');
           }
@@ -462,7 +463,9 @@ export default function App() {
     } catch (error) {
       recorderRef.current = null;
       autoControllerRef.current?.resume();
-      setMessage(error instanceof Error ? error.message : 'Could not start recording.');
+      const text = error instanceof Error ? error.message : 'Could not start recording.';
+      setMessage(text);
+      if (/saved journey|Finish the saved/i.test(text)) promptDiscardSavedJournal();
     } finally { journeyBusy.current = false; }
   }, [collectionMode, mountPosition, vehicle, vehicleMetadata, vehicleSubtype]);
 
@@ -489,10 +492,11 @@ export default function App() {
 
       const prepared = await recorder.stop();
       if (!prepared) {
-        await recorder.acknowledgeSaved();
+        // Clear the in-memory ref so Start is not blocked; journal stays on disk until discard confirm.
         recorderRef.current = null;
-        setMessage('Journey did not meet GPS, distance or movement requirements. Nothing to upload.');
+        setMessage('Journey did not meet GPS, distance or movement requirements. Discard the saved recording, or keep it for support.');
         setPhase('idle');
+        promptDiscardSavedJournal(recorder);
         return;
       }
 
@@ -666,4 +670,32 @@ function defaultVehicleMetadata(vehicle: VehicleType): Record<string, string> {
   if (vehicle === 'BIKE' || vehicle === 'AUTO_RICKSHAW') return { powertrain: 'UNKNOWN' };
   if (vehicle === 'BUS' || vehicle === 'TRUCK') return { loadBand: 'UNKNOWN' };
   return {};
+}
+
+/** Native journals are only wiped after the user confirms — never on a silent too-short path. */
+function promptDiscardSavedJournal(recorder?: JourneyRecorder | null): void {
+  Alert.alert(
+    'Discard saved recording?',
+    'This journey did not meet upload requirements. Discard the on-device recording, or keep it so support can recover it.',
+    [
+      { text: 'Keep', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              if (recorder) await recorder.acknowledgeSaved();
+              else {
+                const recovered = await JourneyRecorder.recover();
+                if (recovered) await recovered.acknowledgeSaved();
+              }
+            } catch {
+              /* journal may already be gone */
+            }
+          })();
+        },
+      },
+    ],
+  );
 }

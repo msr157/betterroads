@@ -13,7 +13,7 @@ import { SensorClock } from '@/collection/clock';
 import { STANDARD_GRAVITY_MS2 } from '@/collection/orientation';
 import { profileFor, validateVehicleSelection, type VehicleProfile } from '@/collection/vehicleProfiles';
 import { encodeRawWindows, type PreparedCollection } from '@/collection/rawEncoding';
-import { MotionFilter, MOTION_ALGORITHM_VERSION, type MotionState, type QualityFix } from '@/motionFilter';
+import { MotionFilter, MOTION_ALGORITHM_VERSION, SCORING_ACCURACY_M, type MotionState, type QualityFix } from '@/motionFilter';
 import { haversineM, SensorEngine } from '@/sensorEngine';
 import { getDeviceUuid } from '@/deviceId';
 import { APP_VERSION } from '@/config';
@@ -473,7 +473,7 @@ export class JourneyRecorder {
       })),
       path: this.locationSamples
         .filter((_, index) => index % 2 === 0)
-        .map((sample) => [sample.lon, sample.lat, sample.timestamp] as [number, number, number]),
+        .map((sample) => [sample.lat, sample.lon, sample.timestamp] as [number, number, number]),
     };
   }
 
@@ -483,7 +483,7 @@ export class JourneyRecorder {
     if (rightIndex < 0) rightIndex = this.locationSamples.length;
     const left = this.locationSamples[rightIndex - 1];
     const right = this.locationSamples[rightIndex];
-    if (left && right && left.accuracyM <= 25 && right.accuracyM <= 25 && right.timestamp - left.timestamp <= 10_000) {
+    if (left && right && left.accuracyM <= SCORING_ACCURACY_M && right.accuracyM <= SCORING_ACCURACY_M && right.timestamp - left.timestamp <= 10_000) {
       const fraction = right.timestamp === left.timestamp ? 0 : (at - left.timestamp) / (right.timestamp - left.timestamp);
       return {
         ...window,
@@ -502,7 +502,7 @@ export class JourneyRecorder {
     }
     const nearest = [left, right].filter((sample): sample is LocationPoint => Boolean(sample))
       .sort((a, b) => Math.abs(a.timestamp - at) - Math.abs(b.timestamp - at))[0];
-    if (nearest && nearest.accuracyM <= 25 && Math.abs(nearest.timestamp - at) <= 2_000) {
+    if (nearest && nearest.accuracyM <= SCORING_ACCURACY_M && Math.abs(nearest.timestamp - at) <= 2_000) {
       return { ...window, location: { ...nearest, timestamp: Math.round(nearest.timestamp), quality: 'NEAREST', bracketGapMs: Math.round(Math.abs(nearest.timestamp - at)) } };
     }
     return window;

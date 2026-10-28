@@ -7,6 +7,7 @@ import android.hardware.*
 import android.location.*
 import android.os.*
 import org.json.JSONArray
+import java.io.BufferedOutputStream
 import java.io.FileOutputStream
 
 /** Owns hardware and storage independently of React/Activity lifecycle. */
@@ -20,12 +21,14 @@ class RecordingService : Service(), SensorEventListener, LocationListener {
     private const val CHANNEL = "road-recording"
     private const val MAX_BYTES = 256L * 1024 * 1024
     private const val MAX_DURATION_MS = 12L * 60 * 60 * 1000
+    private const val WRITE_BUFFER_BYTES = 32 * 1024
   }
   private lateinit var sensors: SensorManager
   private lateinit var locations: LocationManager
   private val thread = HandlerThread("RoadRecording")
   private lateinit var worker: Handler
   private var output: FileOutputStream? = null
+  private var buffered: BufferedOutputStream? = null
   private var wakeLock: PowerManager.WakeLock? = null
   private var startedElapsed = 0L
   private var epochOffset = 0.0
@@ -61,13 +64,21 @@ class RecordingService : Service(), SensorEventListener, LocationListener {
       active = this
       try {
         val note = notification("Starting GPS and motion sensors…")
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-        else startForeground(NOTIFICATION_ID, note)
+        try {
+          if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+          else startForeground(NOTIFICATION_ID, note)
+        } catch (e: Exception) {
+          throw IllegalStateException(
+            "Could not start foreground recording. Keep BetterRoads open, grant location (and notification) permission, then try again. (${e.message})",
+            e,
+          )
+        }
         check(Journal.read(this) != null) { "Missing journey metadata." }
         check(locations.isProviderEnabled(LocationManager.GPS_PROVIDER)) { "Turn on precise location before recording." }
         val accel = requireNotNull(sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)) { "Accelerometer unavailable." }
         val gyro = requireNotNull(sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE)) { "Gyroscope unavailable." }
         output = FileOutputStream(Journal.samples(this), true)
+        buffered = BufferedOutputStream(output, WRITE_BUFFER_BYTES)
         bytes = Journal.samples(this).length()
         epochOffset = System.currentTimeMillis() - SystemClock.elapsedRealtimeNanos() / 1_000_000.0
         startedElapsed = SystemClock.elapsedRealtime()
@@ -93,7 +104,7 @@ class RecordingService : Service(), SensorEventListener, LocationListener {
   private fun append(row: JSONArray) {
     val encoded = (row.toString() + "\n").toByteArray(Charsets.UTF_8)
     check(bytes + encoded.size <= MAX_BYTES) { "Journey storage limit reached. Saved data is ready to finish." }
-    output!!.write(encoded); bytes += encoded.size
+    buffered!!.write(encoded); bytes += encoded.size
   }
 
   fun appendMarker(markerType: String) {
@@ -147,6 +158,7 @@ class RecordingService : Service(), SensorEventListener, LocationListener {
         return@synchronized
       }
       try {
+        buffered?.flush()
         output?.fd?.sync() // At most one second of unsynced data on sudden power loss.
         val elapsed = SystemClock.elapsedRealtime()
         check(elapsed - startedElapsed < MAX_DURATION_MS) { "12-hour recording limit reached. Finish this journey." }
@@ -165,8 +177,11 @@ class RecordingService : Service(), SensorEventListener, LocationListener {
     sensors.unregisterListener(this)
     locations.removeUpdates(this)
     worker.removeCallbacksAndMessages(null)
+    try { buffered?.flush() } catch (_: Exception) {}
     try { output?.fd?.sync() } catch (_: Exception) {}
+    try { buffered?.close() } catch (_: Exception) {}
     try { output?.close() } catch (_: Exception) {}
+    buffered = null
     output = null
     wakeLock?.let { if (it.isHeld) it.release() }; wakeLock = null
     if (active === this) active = null
