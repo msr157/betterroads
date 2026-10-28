@@ -2,7 +2,7 @@
   "expo": {
     "name": "BetterRoads",
     "slug": "betterroads",
-    "version": "1.5.8",
+    "version": "1.5.9",
     "orientation": "portrait",
     "scheme": "betterroads",
     "userInterfaceStyle": "dark",
@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "org.betterroads.app",
-      "versionCode": 14,
+      "versionCode": 15,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0a0a0a"

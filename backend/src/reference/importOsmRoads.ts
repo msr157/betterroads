@@ -107,7 +107,12 @@ async function loadWays(sql: postgres.Sql, pbfPath: string, fetchedAt: Date): Pr
       highway_class text,
       state_ut text,
       source_url text,
-      fetched_at timestamptz
+      fetched_at timestamptz,
+      geometry jsonb,
+      bbox_min_lat double precision,
+      bbox_max_lat double precision,
+      bbox_min_lon double precision,
+      bbox_max_lon double precision
     )
   `;
 
@@ -176,13 +181,38 @@ async function loadWays(sql: postgres.Sql, pbfPath: string, fetchedAt: Date): Pr
   await sql`CREATE INDEX roads_load_name_trgm ON reference.roads_load USING gin (name gin_trgm_ops)`;
   await sql`CREATE INDEX roads_load_ref_trgm ON reference.roads_load USING gin (ref gin_trgm_ops)`;
   await sql`CREATE INDEX roads_load_class_idx ON reference.roads_load (highway_class)`;
+  await sql`
+    CREATE INDEX roads_load_bbox_idx
+    ON reference.roads_load (bbox_min_lat, bbox_max_lat, bbox_min_lon, bbox_max_lon)
+    WHERE geometry IS NOT NULL
+  `;
 
+  // Preserve authority overlay geometries + dual-key links across metadata refresh.
   await sql.begin(async (tx) => {
+    await tx`
+      UPDATE reference.roads_load load
+      SET geometry = old.geometry,
+          bbox_min_lat = old.bbox_min_lat,
+          bbox_max_lat = old.bbox_max_lat,
+          bbox_min_lon = old.bbox_min_lon,
+          bbox_max_lon = old.bbox_max_lon
+      FROM reference.roads old
+      WHERE load.osm_id = old.osm_id
+        AND old.geometry IS NOT NULL
+    `;
+    // Detach dual-key FKs before table swap (re-attach after rename).
+    await tx`ALTER TABLE IF EXISTS segment_osm_links DROP CONSTRAINT IF EXISTS segment_osm_links_osm_road_id_fkey`;
     await tx`DROP TABLE IF EXISTS reference.roads`;
     await tx`ALTER TABLE reference.roads_load RENAME TO roads`;
     await tx`ALTER INDEX reference.roads_load_name_trgm RENAME TO reference_roads_name_trgm`;
     await tx`ALTER INDEX reference.roads_load_ref_trgm RENAME TO reference_roads_ref_trgm`;
     await tx`ALTER INDEX reference.roads_load_class_idx RENAME TO reference_roads_class_idx`;
+    await tx`ALTER INDEX reference.roads_load_bbox_idx RENAME TO reference_roads_bbox_idx`;
+    await tx`
+      ALTER TABLE segment_osm_links
+      ADD CONSTRAINT segment_osm_links_osm_road_id_fkey
+      FOREIGN KEY (osm_road_id) REFERENCES reference.roads (id) ON DELETE SET NULL
+    `;
   });
 
   await sql`

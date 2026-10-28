@@ -26,6 +26,7 @@ WORKDIR /app
 
 # We bundle everything with esbuild, but copy the built file only.
 COPY --from=builder /app/dist/index.cjs ./index.cjs
+COPY --from=builder /app/dist/nightcrawler.cjs ./nightcrawler.cjs
 
 # Copy migrations folder for automatic startup migrations
 COPY --from=builder /app/migrations ./migrations

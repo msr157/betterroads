@@ -1,5 +1,6 @@
 /**
  * CLI: pnpm --filter @betterroads/backend nightcrawler [--kind FULL|AI_REBUILD|AUTHORITY_SYNC|FRESHNESS_CHECK]
+ * Also bundled to dist/nightcrawler.cjs for docker exec on rogue-server.
  */
 import 'dotenv/config';
 import { runNightcrawler, type NightcrawlerKind } from '../src/lib/nightcrawler.js';
@@ -15,7 +16,14 @@ function parseKind(argv: string[]): NightcrawlerKind {
   return value as NightcrawlerKind;
 }
 
-const kind = parseKind(process.argv.slice(2));
-const result = await runNightcrawler(kind);
-console.log(JSON.stringify(result, null, 2));
-process.exit(result.status === 'SUCCESS' ? 0 : 1);
+async function main(): Promise<void> {
+  const kind = parseKind(process.argv.slice(2));
+  const result = await runNightcrawler(kind);
+  console.log(JSON.stringify(result, null, 2));
+  process.exit(result.status === 'SUCCESS' ? 0 : 1);
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});

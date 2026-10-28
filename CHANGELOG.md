@@ -2,6 +2,12 @@
 
 ## [1.5.9] - 2026-10-28
 
+### Ops follow-through
+- Nightcrawler bundled as `nightcrawler.cjs` inside the API image; host cron runs `docker exec … node /app/nightcrawler.cjs`.
+- OSM geometry backfill script (`backfill-osm-geometry.py`) for NH/SH + primary+ authority overlay.
+- Road metadata sync preserves existing geometries across refresh.
+- Mobile app version **1.5.9** (versionCode 15).
+
 ### P3 — authority overlay / OSM dual-key / SLOs / ML guard
 - `reference.roads.geometry` (+ bbox) and `segment_osm_links` dual-key table (`0020`).
 - Public `GET /api/public/reference/roads-geojson` + MapPage dashed amber authority layer; AuthorityLookup conflict/attribution copy.
