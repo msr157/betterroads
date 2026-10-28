@@ -18,10 +18,77 @@ export type ReleaseItem = {
 
 export const RELEASES: ReleaseItem[] = [
   {
+    version: '1.5.7',
+    tag: 'v1.5.7',
+    date: '28 October 2026',
+    isLatest: true,
+    title: 'Public Map Bridge, Field GPS Hardening & Border Compliance',
+    summary:
+      'Collection journeys now update the public map without relying only on dual-upload, urban GPS scoring is more forgiving, auto-stop waits through traffic lights, recording journals are never wiped silently, email OTPs are single-use, and OpenFreeMap borders stay hidden under the official India outline.',
+    apkUrl: '/downloads/BetterRoads.apk',
+    apkSize: '39.5 MB',
+    sections: [
+      {
+        category: 'Map evidence pipeline',
+        items: [
+          {
+            title: 'Server-side collection → journey materialization',
+            description:
+              'STANDARD collections that pass quality checks are written into journeys, road segments, events, and snapshots so the public map updates even when the client does not dual-upload traveldata.',
+          },
+          {
+            title: 'Correct replay path coordinates',
+            description:
+              'Journey path tuples stay [lat, lon, timestamp] for admin replay and quality checks — no more swapped India coordinates.',
+          },
+        ],
+      },
+      {
+        category: 'Mobile field recording',
+        items: [
+          {
+            title: 'Urban GPS scoring at 35 m',
+            description:
+              'Scoring accuracy raised from 25 m to 35 m so typical canyon GPS still contributes accepted path distance.',
+          },
+          {
+            title: 'Traffic-light aware auto-stop',
+            description:
+              'Auto-journey waits about three minutes of near-zero speed before ending a trip, reducing fragmented intersections.',
+          },
+          {
+            title: 'Confirm before discarding journals',
+            description:
+              'Too-short journeys keep the native recording until you confirm Discard; Start is not blocked after Keep.',
+          },
+          {
+            title: 'Buffered native journal I/O',
+            description:
+              'Android foreground recording uses buffered sample writes and safer journal reads, with clearer foreground-service start errors.',
+          },
+        ],
+      },
+      {
+        category: 'Identity & public map chrome',
+        items: [
+          {
+            title: 'Single-use email OTP',
+            description:
+              'Successful email verify and email-link flows delete the OTP so codes cannot be replayed.',
+          },
+          {
+            title: 'OpenFreeMap border hide',
+            description:
+              'Website and admin maps hide basemap boundary layers dynamically and keep the Survey-aligned India outline.',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '1.5.6',
     tag: 'v1.5.6',
     date: '27 October 2026',
-    isLatest: true,
     title: 'Autonomous Journey Detection & Live Telemetry Sync',
     summary:
       'Introduces intelligent auto-journey motion detection that starts and ends journeys based on GPS kinematics without manual tapping, live HUD telemetry streaming, and resilient GPS schema sanitization.',

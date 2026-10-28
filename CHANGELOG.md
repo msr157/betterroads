@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.5.7] - 2026-10-28
+
+### Mobile & sensing
+- Raised GPS scoring accuracy from 25 m to 35 m for urban canyon fixes.
+- Auto-journey stop dwell increased to ~180 s so traffic lights do not fragment trips.
+- Native recording journals are kept until the user confirms discard; Start is not blocked after Keep.
+- Buffered Android journal writes/reads and clearer foreground-service start failures.
+- Dual-upload traveldata path tuples use `[lat, lon, timestamp]`.
+
+### Backend & public map
+- STANDARD / RECEIVED collection sessions materialize into journeys, segments, events, and snapshots.
+- Email OTP rows are deleted after successful verify and email-link.
+- Collection quality mean-accuracy threshold aligned to 35 m.
+
+### Website & admin
+- OpenFreeMap boundary layers hidden via dynamic style scan (India overlay retained).
+- AnalyticsMap samples fitBounds points and can frame events-only queries.
+- Download / releases surfaces bumped to v1.5.7.
+
+## [1.5.6] - 2026-10-27
+
+### Mobile
+- Auto-journey motion detection with live HUD telemetry and GPS schema sanitization.
+
 ## [1.5.4] - 2026-10-26
 
 ### Mobile & Sensing
