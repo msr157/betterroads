@@ -1,7 +1,7 @@
 process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/betterroads_test';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { verifyGoogleIdToken, verifyFirebaseIdToken, normalizePhone, hashOtp, hashEmailOtp, generateAlgorithmicUsername } from './mobileAuth.js';
+import { verifyGoogleIdToken, verifyFirebaseIdToken, normalizePhone, hashOtp, hashEmailOtp, generateAlgorithmicUsername, isPostgresUniqueViolation } from './mobileAuth.js';
 
 test('verifyGoogleIdToken verifies client IDs and audience', async (t) => {
   const origIds = process.env.GOOGLE_CLIENT_IDS;
@@ -49,6 +49,13 @@ test('phone normalization and OTP hashing', () => {
 
   const username = generateAlgorithmicUsername();
   assert.match(username, /^[a-z]+_[a-z]+_\d+$/);
+});
+
+test('isPostgresUniqueViolation unwraps Drizzle Failed query wrappers', () => {
+  assert.equal(isPostgresUniqueViolation({ code: '23505' }), true);
+  assert.equal(isPostgresUniqueViolation({ message: 'Failed query: insert into users', cause: { code: '23505' } }), true);
+  assert.equal(isPostgresUniqueViolation(new Error('duplicate key value violates unique constraint')), true);
+  assert.equal(isPostgresUniqueViolation(new Error('connection reset')), false);
 });
 
 test('verifyFirebaseIdToken validates payload structure and extracts phone', async () => {

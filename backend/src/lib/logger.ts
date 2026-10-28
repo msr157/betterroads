@@ -34,7 +34,15 @@ function formatMessage(level: LogLevel, category: string, message: string, data?
   let details = '';
   if (data !== undefined) {
     if (data instanceof Error) {
-      details = ` | ${data.stack || data.message}`;
+      const cause = (data as Error & { cause?: unknown }).cause;
+      const causeText = cause instanceof Error
+        ? ` | cause: ${cause.message}`
+        : cause && typeof cause === 'object' && 'message' in cause
+          ? ` | cause: ${String((cause as { message: unknown }).message)}`
+          : cause && typeof cause === 'object' && 'code' in cause
+            ? ` | cause.code: ${String((cause as { code: unknown }).code)}`
+            : '';
+      details = ` | ${data.stack || data.message}${causeText}`;
     } else if (typeof data === 'object') {
       try {
         details = ` | ${JSON.stringify(data)}`;

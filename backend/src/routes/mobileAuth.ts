@@ -133,6 +133,11 @@ export function hashOtp(phone: string, otp: string): string {
   return createHash('sha256').update(`betterroads_otp_${phone}_${otp}`).digest('hex');
 }
 
+/** Exported for unit tests covering Drizzle-wrapped unique violations. */
+export function isPostgresUniqueViolation(error: unknown): boolean {
+  return isUniqueViolation(error);
+}
+
 export function hashEmailOtp(email: string, otp: string): string {
   return createHash('sha256').update(`betterroads_email_otp_${email.trim().toLowerCase()}_${otp}`).digest('hex');
 }
@@ -142,11 +147,30 @@ function newIdentity() {
   return { publicId: `br_${randomUUID().replaceAll('-', '')}`, username: generateAlgorithmicUsername() };
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505';
+/** Walk Drizzle/postgres.js error wrappers — `code` often lives on `cause`. */
+function postgresErrorCode(error: unknown): string | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 6 && current && typeof current === 'object'; depth++) {
+    const record = current as { code?: unknown; cause?: unknown; message?: unknown };
+    if (typeof record.code === 'string' && /^\d{5}$/.test(record.code)) return record.code;
+    const message = typeof record.message === 'string' ? record.message : '';
+    if (message.includes('23505') || /duplicate key|unique constraint/i.test(message)) return '23505';
+    current = record.cause;
+  }
+  return undefined;
 }
 
-async function insertUser(values: { name: string; googleSubject?: string; email?: string; phone?: string; username?: string }) {
+function isUniqueViolation(error: unknown): boolean {
+  return postgresErrorCode(error) === '23505';
+}
+
+function authClientError(fallback: string): string {
+  return fallback;
+}
+
+async function insertUser(
+  values: { name: string; googleSubject?: string; email?: string; phone?: string; username?: string },
+): Promise<{ user: typeof users.$inferSelect; created: boolean }> {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const identity = newIdentity();
@@ -158,9 +182,23 @@ async function insertUser(values: { name: string; googleSubject?: string; email?
         email: values.email ?? null,
         phone: values.phone ?? null,
       }).returning();
-      return user;
+      return { user, created: true };
     } catch (error) {
       if (!isUniqueViolation(error) || attempt === 4) throw error;
+      // Identity fields regenerated each attempt. Subject/email/phone collisions
+      // mean another request already created the account — return that row.
+      if (values.googleSubject) {
+        const [existing] = await db.select().from(users).where(eq(users.googleSubject, values.googleSubject)).limit(1);
+        if (existing) return { user: existing, created: false };
+      }
+      if (values.email) {
+        const [existing] = await db.select().from(users).where(eq(users.email, values.email)).limit(1);
+        if (existing) return { user: existing, created: false };
+      }
+      if (values.phone) {
+        const [existing] = await db.select().from(users).where(eq(users.phone, values.phone)).limit(1);
+        if (existing) return { user: existing, created: false };
+      }
     }
   }
   throw new Error('Could not allocate a unique contributor identity.');
@@ -207,7 +245,8 @@ router.post('/auth/guest', rateLimitMiddleware, zValidator('json', z.object({
       [user] = await db.select().from(users).where(eq(users.id, knownDevice.userId)).limit(1);
     }
     if (!user) {
-      user = await insertUser({ name: 'BetterRoads contributor' });
+      const minted = await insertUser({ name: 'BetterRoads contributor' });
+      user = minted.user;
       log.info('AUTH_GUEST', `Minted new contributor identity for device ${value.deviceUuid}: user_id=${user.id}, username=${user.username}`);
       if (knownDevice) {
         await db.update(devices).set({ userId: user.id, lastSeenAt: sql`now()`, model: value.model ?? knownDevice.model, appVersion: value.appVersion ?? knownDevice.appVersion }).where(eq(devices.id, knownDevice.id));
@@ -255,9 +294,10 @@ router.post('/auth/google', rateLimitMiddleware, zValidator('json', z.object({
           return c.json({ ok: false, error: 'This email belongs to an existing account. Enter BetterRoads first, then link Google from Profile.' }, 409);
         }
       } else {
-        user = await insertUser({ googleSubject: claims.sub, email, name: claims.name || email.split('@')[0] });
-        isNewUser = true;
-        log.info('AUTH_GOOGLE', `Created new user from Google: user_id=${user.id}, email=${email}`);
+        const minted = await insertUser({ googleSubject: claims.sub, email, name: claims.name || email.split('@')[0] });
+        user = minted.user;
+        isNewUser = minted.created;
+        log.info('AUTH_GOOGLE', `${minted.created ? 'Created' : 'Reused'} user from Google: user_id=${user.id}, email=${email}`);
       }
     } else {
       log.info('AUTH_GOOGLE', `User authenticated with Google: user_id=${user.id}, email=${email}`);
@@ -285,7 +325,7 @@ router.post('/auth/google', rateLimitMiddleware, zValidator('json', z.object({
     return c.json({ ok: true, isNewUser, ...session, user: publicUser(user) });
   } catch (error) {
     log.error('AUTH_GOOGLE', `Google sign-in exception`, error);
-    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Google sign-in failed.' }, 401);
+    return c.json({ ok: false, error: authClientError('Google sign-in failed. Please try again.') }, 401);
   }
 });
 
@@ -324,7 +364,7 @@ router.post('/auth/email/send-otp', rateLimitMiddleware, zValidator('json', z.ob
     });
   } catch (error) {
     log.error('EMAIL_OTP', 'Failed to generate/send verification code', error);
-    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Could not send verification email.' }, 400);
+    return c.json({ ok: false, error: authClientError('Could not send verification email.') }, 400);
   }
 });
 
@@ -368,12 +408,13 @@ router.post('/auth/email/verify-otp', rateLimitMiddleware, zValidator('json', z.
     let isNewUser = false;
 
     if (!user) {
-      user = await insertUser({
+      const minted = await insertUser({
         name: email.split('@')[0],
         email,
       });
-      isNewUser = true;
-      log.info('EMAIL_OTP_VERIFY', `Created new user via email verification: user_id=${user.id}, email=${email}`);
+      user = minted.user;
+      isNewUser = minted.created;
+      log.info('EMAIL_OTP_VERIFY', `${minted.created ? 'Created' : 'Reused'} user via email verification: user_id=${user.id}, email=${email}`);
     } else {
       log.info('EMAIL_OTP_VERIFY', `Existing user verified via email: user_id=${user.id}, email=${email}`);
     }
@@ -405,7 +446,7 @@ router.post('/auth/email/verify-otp', rateLimitMiddleware, zValidator('json', z.
     return c.json({ ok: true, isNewUser, ...session, user: publicUser(user) });
   } catch (error) {
     log.error('EMAIL_OTP_VERIFY', `Verification exception for email ${value.email}`, error);
-    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Verification failed.' }, 400);
+    return c.json({ ok: false, error: authClientError('Verification failed.') }, 400);
   }
 });
 
@@ -498,7 +539,7 @@ router.post('/auth/email/link', rateLimitMiddleware, zValidator('json', z.object
     const [user] = await db.update(users).set({ email, updatedAt: sql`now()` }).where(eq(users.id, auth.user.id)).returning();
     return c.json({ ok: true, user: publicUser(user) });
   } catch (error) {
-    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Could not link email.' }, 400);
+    return c.json({ ok: false, error: authClientError('Could not link email.') }, 400);
   }
 });
 
@@ -519,7 +560,7 @@ router.post('/auth/google/link', rateLimitMiddleware, zValidator('json', z.objec
     return c.json({ ok: true, user: publicUser(user) });
   } catch (error) {
     console.error('[mobile/auth/google/link]', error);
-    return c.json({ ok: false, error: error instanceof Error ? error.message : 'Could not link Google.' }, 401);
+    return c.json({ ok: false, error: authClientError('Could not link Google.') }, 401);
   }
 });
 
