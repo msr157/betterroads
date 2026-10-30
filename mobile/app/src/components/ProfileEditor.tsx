@@ -354,7 +354,7 @@ export function ProfileEditor({
                 autoCorrect={false}
                 placeholder="e.g. route_pilot_42"
                 placeholderTextColor={theme.ink3}
-              />
+            />
               {usernameChecking ? (
                 <View style={styles.usernameCheckIcon}>
                   <ActivityIndicator size="small" color={theme.ink3} />
@@ -382,7 +382,7 @@ export function ProfileEditor({
               <Text style={styles.usernameStatusTaken}>Handle already taken by another contributor.</Text>
             )}
             {usernameStatus === 'current' && (
-              <Text style={styles.usernameStatusCurrent}>Your unique sovereign handle.</Text>
+              <Text style={styles.usernameStatusCurrent}>This is your current username</Text>
             )}
           </View>
 
@@ -395,6 +395,37 @@ export function ProfileEditor({
               placeholder="e.g. Rahul Sharma"
               placeholderTextColor={theme.ink3}
             />
+          </View>
+
+          {/* Date of Birth */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Date of Birth (Optional)</Text>
+            <Pressable onPress={() => setShowDatePicker(true)} accessibilityRole="button">
+              <View style={styles.selectTrigger}>
+                <Text
+                  style={[
+                    styles.selectTriggerText,
+                    !dateOfBirth && styles.placeholderText,
+                  ]}
+                >
+                  {dateOfBirth || 'Select Date of Birth'}
+                </Text>
+                <Ionicons
+                  name="calendar-outline"
+                  size={18}
+                  color={theme.ink3}
+                />
+              </View>
+            </Pressable>
+            {showDatePicker && (
+              <DateTimePicker
+                value={dateOfBirth ? new Date(`${dateOfBirth}T12:00:00`) : maxDate}
+                mode="date"
+                maximumDate={maxDate}
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                onChange={onDateChange}
+              />
+            )}
           </View>
 
           {/* Email Address */}
@@ -693,6 +724,8 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     gap: 14,
     width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
   },
   header: {
     gap: 6,

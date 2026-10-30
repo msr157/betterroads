@@ -14,7 +14,16 @@ function allowedOrigins(): string[] {
 }
 
 export const corsMiddleware = cors({
-  origin: allowedOrigins(),
+  origin: (origin) => {
+    if (!origin) return '*';
+    const list = allowedOrigins();
+    if (list.includes(origin)) return origin;
+    // Allow local development (Vite, Expo Web, Metro dev origins)
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return origin;
+    // Allow Expo Tunnel URLs
+    if (/^https?:\/\/.*\.exp\.direct$/.test(origin)) return origin;
+    return null;
+  },
   allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowHeaders: ['Content-Type', 'Authorization'],
   maxAge: 86400,

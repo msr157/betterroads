@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { INDIA_STATES } from '@/indiaLocations';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
@@ -41,41 +41,49 @@ async function detectUserLocation(): Promise<{
   stateCode: string | null;
   cityName: string | null;
 }> {
-  try {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') return { stateCode: null, cityName: null };
-    const loc = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
-    const geo = await Location.reverseGeocodeAsync({
-      latitude: loc.coords.latitude,
-      longitude: loc.coords.longitude,
-    });
-    if (!geo || geo.length === 0) return { stateCode: null, cityName: null };
-    const first = geo[0];
-    if (!first) return { stateCode: null, cityName: null };
-    const regionName = (first.region || first.subregion || '').trim();
-    const cityName = (
-      first.city ||
-      first.subregion ||
-      first.district ||
-      ''
-    ).trim() || null;
+  const timeoutPromise = new Promise<{ stateCode: null; cityName: null }>((resolve) =>
+    setTimeout(() => resolve({ stateCode: null, cityName: null }), 2500)
+  );
 
-    const allStates = INDIA_STATES;
-    const matchedState = allStates.find(
-      (s) =>
-        s.name.toLowerCase() === regionName.toLowerCase() ||
-        s.isoCode.toLowerCase() === regionName.toLowerCase() ||
-        (regionName.length > 3 &&
-          s.name.toLowerCase().includes(regionName.toLowerCase())),
-    );
+  const detectPromise = (async () => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') return { stateCode: null, cityName: null };
+      const loc = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const geo = await Location.reverseGeocodeAsync({
+        latitude: loc.coords.latitude,
+        longitude: loc.coords.longitude,
+      });
+      if (!geo || geo.length === 0) return { stateCode: null, cityName: null };
+      const first = geo[0];
+      if (!first) return { stateCode: null, cityName: null };
+      const regionName = (first.region || first.subregion || '').trim();
+      const cityName = (
+        first.city ||
+        first.subregion ||
+        first.district ||
+        ''
+      ).trim() || null;
 
-    const stateCode = matchedState?.isoCode || null;
-    return { stateCode, cityName };
-  } catch {
-    return { stateCode: null, cityName: null };
-  }
+      const allStates = INDIA_STATES;
+      const matchedState = allStates.find(
+        (s) =>
+          s.name.toLowerCase() === regionName.toLowerCase() ||
+          s.isoCode.toLowerCase() === regionName.toLowerCase() ||
+          (regionName.length > 3 &&
+            s.name.toLowerCase().includes(regionName.toLowerCase())),
+      );
+
+      const stateCode = matchedState?.isoCode || null;
+      return { stateCode, cityName };
+    } catch {
+      return { stateCode: null, cityName: null };
+    }
+  })();
+
+  return Promise.race([detectPromise, timeoutPromise]);
 }
 
 export default function App() {
@@ -120,24 +128,26 @@ export default function App() {
         setInstallationId(await getDeviceUuid());
         const restored = await restoreUser();
         setUser(restored);
-        const recovered = await JourneyRecorder.recover();
-        if (recovered) {
-          recorderRef.current = recovered;
-          const config = recovered.startConfig;
-          setVehicle(config.vehicleClass);
-          setCollectionMode(config.mode);
-          setVehicleSubtype(config.vehicleSubtype);
-          setVehicleMetadata(config.vehicleMetadata);
-          setMountPosition(config.mountPosition);
-          setSnap(recovered.snapshot());
-          setPhase('recording');
-          setMessage(recovered.recordingNotice() ?? 'Your journey is still recording.');
+        if (Platform.OS !== 'web') {
+          const recovered = await JourneyRecorder.recover();
+          if (recovered) {
+            recorderRef.current = recovered;
+            const config = recovered.startConfig;
+            setVehicle(config.vehicleClass);
+            setCollectionMode(config.mode);
+            setVehicleSubtype(config.vehicleSubtype);
+            setVehicleMetadata(config.vehicleMetadata);
+            setMountPosition(config.mountPosition);
+            setSnap(recovered.snapshot());
+            setPhase('recording');
+            setMessage(recovered.recordingNotice() ?? 'Your journey is still recording.');
+          }
+          if (restored) {
+            await flushLegacyQueue();
+            await flushCollectionQueue();
+          }
+          setPending((await legacyPendingCount()) + pendingCollectionCount());
         }
-        if (restored) {
-          await flushLegacyQueue();
-          await flushCollectionQueue();
-        }
-        setPending((await legacyPendingCount()) + pendingCollectionCount());
       } catch (error) {
         setMessage(error instanceof Error ? error.message : 'Could not restore saved recording.');
       } finally {
@@ -156,8 +166,22 @@ export default function App() {
     let cancelled = false;
     void (async () => {
       const stored = await AsyncStorage.getItem('betterroads_auto_journey_enabled');
-      // Opt-in only: missing key means OFF (Play / privacy honesty).
-      const enabled = stored === '1';
+      // Default ON: null (first launch) = ON. Explicit '0' = user opted out.
+      const enabled = stored === null || stored === '1';
+
+      // First launch: show a one-time explanation so users know autopilot is on
+      if (stored === null) {
+        void AsyncStorage.setItem('betterroads_auto_journey_enabled', '1');
+        Alert.alert(
+          'Autopilot On',
+          'BetterRoads will automatically detect when you start driving and record road data. You can turn this off anytime from the dashboard.',
+          [
+            { text: 'Got it' },
+            { text: 'Turn Off', onPress: () => { setAutoJourneyEnabled(false); void AsyncStorage.setItem('betterroads_auto_journey_enabled', '0'); } },
+          ],
+        );
+      }
+
       if (cancelled || !enabled) {
         setAutoJourneyState('idle');
         return;
@@ -217,7 +241,8 @@ export default function App() {
 
   useEffect(() => {
     void AsyncStorage.getItem('betterroads_auto_journey_enabled').then((value) => {
-      setAutoJourneyEnabled(value === '1');
+      // Default ON: null means first launch, treat as enabled
+      setAutoJourneyEnabled(value === null || value === '1');
     });
   }, []);
 

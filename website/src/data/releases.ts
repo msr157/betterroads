@@ -18,10 +18,53 @@ export type ReleaseItem = {
 
 export const RELEASES: ReleaseItem[] = [
   {
+    version: '1.6.0',
+    tag: 'v1.6.0',
+    date: '30 October 2026',
+    isLatest: true,
+    title: 'Visual Rider Guide, Multi-Device Responsive Layouts & Anti-Leak Gates',
+    summary:
+      'Interactive visual guide for hands-free Google Maps rides, multi-device responsive optimization across 13 device form factors, disposable email blocking, strict SQL leak masking, and automated pre-build test gates.',
+    apkUrl: '/downloads/BetterRoads.apk',
+    apkSize: '37.8 MB',
+    sections: [
+      {
+        category: 'Driver & Rider Experience',
+        items: [
+          {
+            title: 'Visual Driver & Rider Guide',
+            description:
+              'Dedicated illustrated walkthrough for the zero-click Google Maps workflow, vehicle mount compatibility checks, and manual ride controls on both web and app.',
+          },
+          {
+            title: 'Multi-device responsive layout engine',
+            description:
+              'Optimized reading columns and card heights across 13 canonical device presets, from compact phones (iPhone SE) to foldables (Pixel Fold, Galaxy Fold) and smart displays.',
+          },
+        ],
+      },
+      {
+        category: 'Security & Quality Gates',
+        items: [
+          {
+            title: 'Anti-leak SQL masking firewall',
+            description:
+              'Client-side and backend firewalls prevent database exceptions, ORM traces, and postgres codes from ever surfacing to users.',
+          },
+          {
+            title: 'Automated pre-build & pre-deploy gates',
+            description:
+              '194 unit tests and TypeScript static typechecks must pass before any build or deployment can execute.',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '1.5.9',
     tag: 'v1.5.9',
     date: '28 October 2026',
-    isLatest: true,
+    isLatest: false,
     title: 'Collection-v3 Map Path, Authority Overlay & Nightcrawler',
     summary:
       'Canonical collection-v3 ingest (no dual traveldata write), OSM dual-key map matching, authority road overlay on the public map, Nightcrawler MAP_REFRESH / authority daily jobs, and guest + Google + email OTP only.',

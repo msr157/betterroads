@@ -19,6 +19,7 @@ import { radii, theme } from '@/theme';
 import { FlagRule } from '@/components/FlagRule';
 import { ArrowNextButton } from '@/components/ArrowNextButton';
 import { AuthModal } from '@/components/AuthModal';
+import { resolveDeviceLayout } from '@/authValidation';
 
 const SOCIAL_LINKS = [
   {
@@ -100,7 +101,9 @@ export function OnboardingView({
   loading = false,
   error = null,
 }: Props) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const { isCompactHeight, contentWidth } = resolveDeviceLayout(width, height);
+
   const [activeIndex, setActiveIndex] = useState(0);
   const [emailAuthVisible, setEmailAuthVisible] = useState(false);
   const listRef = useRef<FlatList>(null);
@@ -108,7 +111,7 @@ export function OnboardingView({
 
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetX = e.nativeEvent.contentOffset.x;
-    const index = Math.round(offsetX / width);
+    const index = Math.round(offsetX / contentWidth);
     if (index !== activeIndex && index >= 0 && index < SLIDES.length) {
       setActiveIndex(index);
     }
@@ -117,7 +120,7 @@ export function OnboardingView({
   const goToSlide = (index: number) => {
     setActiveIndex(index);
     try {
-      listRef.current?.scrollToIndex({ index, animated: true });
+      listRef.current?.scrollToOffset({ offset: index * contentWidth, animated: true });
     } catch {}
   };
 
@@ -129,6 +132,13 @@ export function OnboardingView({
     }
   };
 
+  // Re-align scroll position immediately whenever screen width or orientation changes
+  useEffect(() => {
+    try {
+      listRef.current?.scrollToOffset({ offset: activeIndex * contentWidth, animated: false });
+    } catch {}
+  }, [contentWidth]);
+
   // Auto-swipe all onboarding slides every 5 seconds
   useEffect(() => {
     const interval = setInterval(() => {
@@ -136,14 +146,14 @@ export function OnboardingView({
       setActiveIndex((prev) => {
         const next = (prev + 1) % SLIDES.length;
         try {
-          listRef.current?.scrollToIndex({ index: next, animated: true });
+          listRef.current?.scrollToOffset({ offset: next * contentWidth, animated: true });
         } catch {}
         return next;
       });
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [width]);
+  }, [contentWidth]);
 
   const openSocial = (url: string) => {
     Linking.openURL(url).catch(() => {});
@@ -152,7 +162,8 @@ export function OnboardingView({
   const isLastSlide = activeIndex === SLIDES.length - 1;
 
   return (
-    <SafeAreaView style={styles.root}>
+<SafeAreaView style={styles.root}>
+      <View style={styles.responsiveContainer}>
       {/* Top Header with Wordmark and Sign In */}
       <View style={styles.header}>
         <View style={styles.brandRow}>
@@ -194,37 +205,39 @@ export function OnboardingView({
             showsHorizontalScrollIndicator={false}
             onMomentumScrollEnd={handleScroll}
             getItemLayout={(_, index) => ({
-              length: width,
-              offset: width * index,
+              length: contentWidth,
+              offset: contentWidth * index,
               index,
             })}
             renderItem={({ item }) => (
-              <View style={[styles.slide, { width }]}>
+              <View style={[styles.slide, { width: contentWidth }]}>
                 {/* Feature Eyebrow */}
-                <View style={styles.slideEyebrowBadge}>
+                <View style={[styles.slideEyebrowBadge, isCompactHeight && { marginBottom: 4 }]}>
                   <Text style={styles.slideEyebrowText}>{item.eyebrow}</Text>
                 </View>
 
                 {/* Monumental Headline */}
-                <Text style={styles.headline}>
+                <Text style={[styles.headline, isCompactHeight && styles.headlineCompact]}>
                   {item.titlePart1}
                   <Text style={styles.highlightText}>{item.titleHighlight}</Text>
                 </Text>
 
                 {/* Tagline */}
-                <Text style={styles.slideTagline}>{item.tagline}</Text>
+                <Text style={[styles.slideTagline, isCompactHeight && styles.slideTaglineCompact]}>
+                  {item.tagline}
+                </Text>
 
                 {/* Centered Feature Card */}
-                <View style={styles.featureCard}>
-                  <View style={styles.iconCircle}>
+                <View style={[styles.featureCard, isCompactHeight && styles.featureCardCompact]}>
+                  <View style={[styles.iconCircle, isCompactHeight && styles.iconCircleCompact]}>
                     <Ionicons
                       name={item.iconName}
-                      size={32}
+                      size={isCompactHeight ? 24 : 32}
                       color={theme.saffronLift}
                     />
                   </View>
                   <View style={styles.featureTextWrapper}>
-                    <Text style={styles.featureDescription}>
+                    <Text style={[styles.featureDescription, isCompactHeight && styles.featureDescriptionCompact]}>
                       {item.description}
                     </Text>
                   </View>
@@ -234,36 +247,6 @@ export function OnboardingView({
           />
         </View>
 
-        {/* Middle Banner: Citizen Movement & Larger Centered Socials */}
-        <View style={styles.middleBannerContainer}>
-          <View style={styles.bannerCard}>
-            <View style={styles.bannerHeaderRow}>
-              <FlagRule width={32} height={2} />
-              <Text style={styles.bannerTitle}>Join the Citizen Movement</Text>
-              <FlagRule width={32} height={2} />
-            </View>
-            <Text style={styles.bannerSubtitle}>
-              Fix India's roads through open, crowdsourced data.
-            </Text>
-
-            {/* Larger Centered Social Icons */}
-            <View style={styles.largeSocialRow}>
-              {SOCIAL_LINKS.map((s) => (
-                <Pressable
-                  key={s.id}
-                  onPress={() => openSocial(s.url)}
-                  style={styles.largeSocialButton}
-                >
-                  <Ionicons
-                    name={s.iconName}
-                    size={24}
-                    color={theme.saffronLift}
-                  />
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        </View>
 
         {/* Interactive Pagination Dots */}
         <View style={styles.paginationRow}>
@@ -298,17 +281,28 @@ export function OnboardingView({
         )}
 
         {!isLastSlide ? (
-          /* Saffron Circular Arrow Next Button on Slide 1 & 2 */
-          <View style={styles.arrowButtonContainer}>
-            <ArrowNextButton
+          <>
+            <View style={styles.arrowButtonContainer}>
+              <ArrowNextButton
+                onPress={() => {
+                  isAutoPlayingRef.current = false;
+                  nextSlide();
+                }}
+                size={68}
+                progressColor={theme.saffron}
+              />
+            </View>
+            <Pressable
               onPress={() => {
                 isAutoPlayingRef.current = false;
-                nextSlide();
+                goToSlide(SLIDES.length - 1);
               }}
-              size={68}
-              progressColor={theme.saffron}
-            />
-          </View>
+              hitSlop={12}
+              style={styles.skipIntroButton}
+            >
+              <Text style={styles.skipIntroText}>Skip intro →</Text>
+            </Pressable>
+          </>
         ) : (
           /* Final CTA on Slide 3 with Dedicated Login & Sovereign Exploration */
           <View style={styles.finalActionsWrapper}>
@@ -380,7 +374,7 @@ export function OnboardingView({
                     style={{ marginRight: 8 }}
                   />
                   <Text style={styles.guestButtonText}>
-                    Explore as Sovereign Guest
+                    Continue without signing in
                   </Text>
                 </View>
               )}
@@ -391,6 +385,8 @@ export function OnboardingView({
             </Text>
           </View>
         )}
+      </View>
+
       </View>
 
       <AuthModal
@@ -413,7 +409,39 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.bg,
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) + 8 : 0,
+    width: '100%',
+    alignItems: 'center',
+  },
+  responsiveContainer: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     justifyContent: 'space-between',
+  },
+  headlineCompact: {
+    fontSize: 22,
+    lineHeight: 28,
+    marginBottom: 2,
+  },
+  slideTaglineCompact: {
+    fontSize: 12,
+    marginBottom: 6,
+  },
+  featureCardCompact: {
+    minHeight: 110,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  iconCircleCompact: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+  },
+  featureDescriptionCompact: {
+    fontSize: 12,
+    lineHeight: 16,
   },
   header: {
     paddingHorizontal: 20,
@@ -613,6 +641,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,
+  },
+  skipIntroButton: {
+    alignItems: 'center',
+    marginTop: 6,
+    paddingVertical: 4,
+  },
+  skipIntroText: {
+    color: theme.ink3,
+    fontSize: 12,
+    fontWeight: '600' as const,
+    letterSpacing: 0.3,
   },
   finalActionsWrapper: {
     width: '100%',

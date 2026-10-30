@@ -49,6 +49,28 @@ function runRemote(cmd, label) {
   }
 }
 
+// 0. Pre-flight local validation
+console.log('▶ Pre-flight verification: running mobile typecheck and test suite...');
+const appDir = join(root, 'mobile', 'app');
+const tscCli = join(appDir, 'node_modules', 'typescript', 'bin', 'tsc');
+const tsxCli = [
+  join(root, 'backend', 'node_modules', 'tsx', 'dist', 'cli.mjs'),
+  join(appDir, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
+  join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
+].find(existsSync);
+
+const typecheck = spawnSync(process.execPath, [tscCli, '--noEmit'], { cwd: appDir, stdio: 'inherit' });
+if (typecheck.status !== 0) {
+  console.error('❌ Pre-flight failed: mobile TypeScript typecheck errors detected. Aborting RackOps build.');
+  process.exit(typecheck.status ?? 1);
+}
+const unitTests = spawnSync(process.execPath, [tsxCli, '--test', 'src/**/*.test.ts'], { cwd: appDir, stdio: 'inherit' });
+if (unitTests.status !== 0) {
+  console.error('❌ Pre-flight failed: mobile unit tests failed. Aborting RackOps build.');
+  process.exit(unitTests.status ?? 1);
+}
+console.log('✔ Pre-flight verification passed (all edge-case tests & types clean).\n');
+
 // 1. Sync mobile source to rogue-server
 console.log('▶ Syncing mobile source tree to rogue-server...');
 runRemote(`mkdir -p ${REPO_DIR} ${SIGNING_DIR} ${CACHE_DIR} ${RELEASE_DIR}`);

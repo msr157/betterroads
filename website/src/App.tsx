@@ -23,6 +23,7 @@ import {
 // Lazy — maplibre-gl is heavy and must not bloat the landing-page bundle.
 const MapPage = lazy(() => import('@/components/map/MapPage'));
 const TestMapLab = lazy(() => import('@/components/map/TestMapLab'));
+const DriverGuide = lazy(() => import('@/components/guide/DriverGuide'));
 const conceptsEnabled = import.meta.env.VITE_ENABLE_CONCEPTS === 'true';
 const Concepts = conceptsEnabled
   ? lazy(() => import('@/components/concepts/Concepts'))
@@ -43,6 +44,13 @@ export default function App() {
     );
   }
 
+  if (path === '/guide' || path === '/how-to-use') {
+    return (
+      <Suspense fallback={<div className="flex h-viewport items-center justify-center bg-paper text-ink">Loading guide…</div>}>
+        <DriverGuide />
+      </Suspense>
+    );
+  }
   if (path === '/terms') return <Terms />;
   if (path === '/privacy') return <Privacy />;
   if (path === '/delete-account') return <DeleteAccount />;

@@ -25,6 +25,12 @@ export default function Footer() {
 
           <div className="flex flex-wrap gap-x-8 gap-y-3">
             <a
+              href="/guide"
+              className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
+            >
+              Guide
+            </a>
+            <a
               href="/app"
               className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
             >

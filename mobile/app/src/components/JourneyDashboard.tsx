@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -9,6 +9,7 @@ import {
   ScrollView,
   StatusBar,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -16,6 +17,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { radii, theme } from '@/theme';
 import { FlagRule } from '@/components/FlagRule';
+import { GuideModal } from '@/components/GuideModal';
 import { VEHICLES } from '@/vehicles';
 import type { CollectionMode, VehicleType } from '@/types';
 import type { CollectionRecorderSnapshot } from '@/journeyRecorder';
@@ -115,6 +117,8 @@ export function JourneyDashboard({
   onFlushPending,
 }: Props) {
   // Pulsing dot animation for live recording
+  const [showTips, setShowTips] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -175,7 +179,17 @@ export function JourneyDashboard({
             </Text>
           </View>
 
-          {/* Profile Pill */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Pressable
+              onPress={() => setGuideOpen(true)}
+              style={styles.guideHeaderButton}
+              accessibilityLabel="Driver and rider guide"
+            >
+              <Ionicons name="help-buoy-outline" size={13} color={theme.saffronLift} style={{ marginRight: 3 }} />
+              <Text style={styles.guideHeaderText}>Guide</Text>
+            </Pressable>
+
+            {/* Profile Pill */}
           <Pressable
             disabled={recording}
             onPress={onOpenProfile}
@@ -198,6 +212,7 @@ export function JourneyDashboard({
               </View>
             </View>
           </Pressable>
+          </View>
         </View>
 
         {/* Flag Rule */}
@@ -256,17 +271,17 @@ export function JourneyDashboard({
               </View>
 
               <View style={styles.metricCard}>
-                <Text style={styles.metricLabel}>CANDIDATE WINDOWS</Text>
+                <Text style={styles.metricLabel}>ANOMALIES DETECTED</Text>
                 <Text style={styles.metricValue}>{snapshot?.candidateCount ?? 0}</Text>
               </View>
 
               <View style={styles.metricCard}>
-                <Text style={styles.metricLabel}>NORMAL WINDOWS</Text>
+                <Text style={styles.metricLabel}>ROAD SEGMENTS</Text>
                 <Text style={styles.metricValue}>{snapshot?.normalWindowCount ?? 0}</Text>
               </View>
 
               <View style={styles.metricCard}>
-                <Text style={styles.metricLabel}>MOUNT</Text>
+                <Text style={styles.metricLabel}>PHONE STABILITY</Text>
                 <Text style={styles.metricStatusValue}>
                   {snapshot?.isStableMount ? 'Stable' : snapshot?.mountCalibrated ? 'Check' : 'Calibrating'}
                 </Text>
@@ -297,7 +312,7 @@ export function JourneyDashboard({
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Select Your Vehicle</Text>
               <Text style={styles.sectionSubtitle}>
-                Each vehicle class is collected and trained separately
+                Pick the vehicle you're travelling in
               </Text>
             </View>
 
@@ -360,16 +375,24 @@ export function JourneyDashboard({
                           color={autoJourneyEnabled ? theme.saffronLift : theme.ink3}
                           style={{ marginRight: 12 }}
                         />
-                        <View style={{ flex: 1 }}>
+                        <View style={{ flex: 1, marginRight: 8 }}>
                           <Text style={[styles.autopilotTitle, autoJourneyEnabled && styles.autopilotTitleActive]}>
                             {autoJourneyEnabled ? 'Hands-Free Autopilot Active' : 'Autopilot Off — Manual Start Only'}
                           </Text>
                           <Text style={styles.autopilotSubtitle}>
                             {autoJourneyEnabled
                               ? 'Automatically senses when you drive (>8 km/h) and uploads your journey when you park.'
-                              : 'Tap to enable automatic background drive detection and zero-click uploading.'}
+                              : 'Tap to enable automatic background drive detection and zero-click uploading.'
+                            }
                           </Text>
                         </View>
+                        <Switch
+                          value={autoJourneyEnabled}
+                          onValueChange={onToggleAutoJourney}
+                          trackColor={{ false: theme.line, true: theme.saffronDeep }}
+                          thumbColor={autoJourneyEnabled ? theme.saffronLift : theme.ink3}
+                          disabled={recording || uploading}
+                        />
                       </View>
                     </Pressable>
                   </View>
@@ -484,35 +507,65 @@ export function JourneyDashboard({
         </View>
 
         {/* Info & Instructions Card */}
+        {/* Info & Instructions Card (Collapsible) */}
         {!recording && (
           <View style={styles.instructionsCard}>
-            <View style={styles.instructionsHeaderRow}>
-              <Text style={styles.instructionsTitle}>How to collect useful data</Text>
-            </View>
-            <View style={styles.instructionStep}>
-              <Text style={styles.stepNum}>1</Text>
-              <Text style={styles.stepText}>
-                Select the exact vehicle and use one of its supported fixed mounts.
-              </Text>
-            </View>
-            <View style={styles.instructionStep}>
-              <Text style={styles.stepNum}>2</Text>
-              <Text style={styles.stepText}>
-                {Platform.OS === 'android'
-                  ? 'Tap Start Journey, then lock the screen if you need to. Android keeps recording through its visible foreground service.'
-                  : 'Tap Start Journey and keep the app open while commuting.'}
-              </Text>
-            </View>
-            <View style={styles.instructionStep}>
-              <Text style={styles.stepNum}>3</Text>
-              <Text style={styles.stepText}>
-                End the journey when you arrive. BetterRoads uploads neutral
-                sensor windows, not phone-declared potholes.
-              </Text>
-            </View>
+            <Pressable
+              onPress={() => setShowTips((prev) => !prev)}
+              style={styles.instructionsHeaderRow}
+              hitSlop={8}
+              accessibilityRole="button"
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="information-circle-outline" size={16} color={theme.saffronLift} />
+                <Text style={styles.instructionsTitle}>How to collect useful data</Text>
+              </View>
+              <Ionicons
+                name={showTips ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                color={theme.ink3}
+              />
+            </Pressable>
+
+            <Pressable onPress={() => setGuideOpen(true)} style={styles.openGuideCardButton}>
+              <View style={styles.openGuideIconBadge}>
+                <Ionicons name="sparkles" size={14} color={theme.saffronLift} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.openGuideCardTitle}>Illustrated Rider & Driver Guide</Text>
+                <Text style={styles.openGuideCardSubtitle}>Google Maps workflow, Autopilot vs Manual, Mount checks</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={theme.saffronLift} />
+            </Pressable>
+
+            {showTips && (
+              <>
+                <View style={styles.instructionStep}>
+                  <Text style={styles.stepNum}>1</Text>
+                  <Text style={styles.stepText}>
+                    Select the exact vehicle and use one of its supported fixed mounts.
+                  </Text>
+                </View>
+                <View style={styles.instructionStep}>
+                  <Text style={styles.stepNum}>2</Text>
+                  <Text style={styles.stepText}>
+                    {Platform.OS === 'android'
+                      ? 'Tap Start Journey, then lock the screen if you need to. Android keeps recording through its visible foreground service.'
+                      : 'Tap Start Journey and keep the app open while commuting.'
+                    }
+                  </Text>
+                </View>
+                <View style={styles.instructionStep}>
+                  <Text style={styles.stepNum}>3</Text>
+                  <Text style={styles.stepText}>
+                    End the journey when you arrive. BetterRoads uploads neutral
+                    sensor windows, not phone-declared potholes.
+                  </Text>
+                </View>
+              </>
+            )}
           </View>
         )}
-
         {/* Footer info & feedback */}
         <View style={styles.footerSection}>
           <Pressable style={styles.feedbackLink} onPress={onOpenFeedback}>
@@ -525,13 +578,17 @@ export function JourneyDashboard({
             <Text style={styles.feedbackLinkText}>Send App Feedback</Text>
           </Pressable>
 
-          <Text style={styles.footerFootnote}>
-            {Platform.OS === 'android'
-              ? 'After starting a journey, you can lock the screen. Recording continues until you end the journey or Android interrupts it. '
-              : 'Keep the app open while recording. '}
-            Road collection stays separate from the public map until independent
-            evidence and vehicle-specific models validate it.
-          </Text>
+          <View style={{ gap: 4, marginVertical: 6 }}>
+            <Text style={styles.footerFootnote}>
+              {Platform.OS === 'android'
+                ? '• Screen lock supported — recording continues in background.'
+                : '• Keep app active while recording.'
+              }
+            </Text>
+            <Text style={styles.footerFootnote}>
+              • Raw vibration windows are validated before appearing on public maps.
+            </Text>
+          </View>
 
           {/* Social Channels in Dashboard Footer */}
           <View style={styles.dashboardSocialCard}>
@@ -556,6 +613,7 @@ export function JourneyDashboard({
           </View>
         </View>
 
+        <GuideModal visible={guideOpen} onClose={() => setGuideOpen(false)} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -580,6 +638,8 @@ const styles = StyleSheet.create({
     paddingBottom: 36,
     gap: 14,
     width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
   },
   topBar: {
     flexDirection: 'row',
@@ -1003,9 +1063,9 @@ const styles = StyleSheet.create({
   pendingBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.bg3,
+    backgroundColor: 'rgba(245, 158, 11, 0.08)',
     borderWidth: 1,
-    borderColor: theme.lineStrong,
+    borderColor: 'rgba(245, 158, 11, 0.4)',
     borderRadius: radii.full,
     paddingVertical: 8,
     paddingHorizontal: 16,
@@ -1024,6 +1084,53 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     padding: 16,
     gap: 10,
+  },
+  guideHeaderButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.bg2,
+    borderWidth: 1,
+    borderColor: theme.lineStrong,
+    borderRadius: radii.full,
+    paddingVertical: 5,
+    paddingHorizontal: 9,
+  },
+  guideHeaderText: {
+    color: theme.saffronLift,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  openGuideCardButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.saffronTint,
+    borderWidth: 1,
+    borderColor: theme.saffronDeep,
+    borderRadius: radii.md,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 10,
+    marginTop: 8,
+  },
+  openGuideIconBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: theme.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: theme.saffronDeep,
+  },
+  openGuideCardTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: theme.ink,
+  },
+  openGuideCardSubtitle: {
+    fontSize: 11,
+    color: theme.ink2,
+    marginTop: 1,
   },
   instructionsHeaderRow: {
     flexDirection: 'row',

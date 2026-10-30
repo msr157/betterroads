@@ -117,6 +117,28 @@ export default function AppDownload() {
           </div>
         </div>
 
+
+        {/* Visual Guide Callout */}
+        <div className="mt-8 rounded-2xl border border-saffron/40 bg-saffron/10 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <span className="text-2xl mt-0.5">🚀</span>
+            <div>
+              <h3 className="font-display font-bold text-base text-ink">
+                How It Works: The Zero-Click Google Maps Flow
+              </h3>
+              <p className="mt-1 text-xs sm:text-sm text-ink-2 leading-relaxed">
+                Wondering if you need to press &quot;Start&quot;? No. Mount your phone, open Google Maps for navigation, and BetterRoads auto-records at &gt;8 km/h.
+              </p>
+            </div>
+          </div>
+          <a
+            href="/guide"
+            className="inline-flex items-center justify-center rounded-full bg-ink px-5 py-2.5 text-xs font-bold text-paper hover:bg-saffron transition-colors whitespace-nowrap shrink-0"
+          >
+            View Visual Guide →
+          </a>
+        </div>
+
         {/* Install steps */}
         <section className="mt-14">
           <h2 className="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">

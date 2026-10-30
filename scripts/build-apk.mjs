@@ -5,6 +5,27 @@ import { dirname, join, resolve } from 'node:path';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const app = join(root, 'mobile', 'app');
+
+console.log('▶ Pre-flight verification: running mobile typecheck and test suite...');
+const tscCli = join(app, 'node_modules', 'typescript', 'bin', 'tsc');
+const tsxCli = [
+  join(root, 'backend', 'node_modules', 'tsx', 'dist', 'cli.mjs'),
+  join(app, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
+  join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
+].find(existsSync);
+
+const typecheck = spawnSync(process.execPath, [tscCli, '--noEmit'], { cwd: app, stdio: 'inherit' });
+if (typecheck.status !== 0) {
+  console.error('❌ Pre-flight failed: mobile TypeScript typecheck errors detected. Aborting build.');
+  process.exit(typecheck.status ?? 1);
+}
+
+const unitTests = spawnSync(process.execPath, [tsxCli, '--test', 'src/**/*.test.ts'], { cwd: app, stdio: 'inherit' });
+if (unitTests.status !== 0) {
+  console.error('❌ Pre-flight failed: mobile unit tests failed. Aborting build.');
+  process.exit(unitTests.status ?? 1);
+}
+console.log('✔ Pre-flight verification passed (all edge-case tests & types clean).\n');
 const signing = resolve(process.env.BETTERROADS_SIGNING_DIR ?? join(app, 'signing'));
 for (const file of [join(signing, 'betterroads-upload.jks'), join(signing, 'keystore-password.txt')]) {
   if (!existsSync(file)) throw new Error(`Missing signing file: ${file}`);

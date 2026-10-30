@@ -1,9 +1,10 @@
+import { parseCachedUserProfile, sanitizeAuthError } from './authValidation';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
-import { API_URL, APP_VERSION } from '@/config';
-import { getDeviceUuid, getInstallSecret } from '@/deviceId';
+import { API_URL, APP_VERSION } from './config';
+import { getDeviceUuid, getInstallSecret } from './deviceId';
 
 const TOKEN_KEY = 'betterroads_user_token';
 const USER_ID_KEY = 'betterroads_user_id';
@@ -87,18 +88,7 @@ async function cacheUser(user: UserProfile): Promise<void> {
 
 async function cachedUser(): Promise<UserProfile | null> {
   const value = await getStorageItem(USER_PROFILE_KEY);
-  if (!value) return null;
-  try {
-    const user = JSON.parse(value) as UserProfile;
-    return Number.isInteger(user.id) &&
-      typeof user.publicId === 'string' &&
-      typeof user.username === 'string' &&
-      typeof user.name === 'string'
-      ? user
-      : null;
-  } catch {
-    return null;
-  }
+  return parseCachedUserProfile(value);
 }
 
 export async function clearToken() {
@@ -317,13 +307,8 @@ export async function logout(): Promise<void> {
 }
 
 /** Never show raw SQL / ORM failures in the APK. */
-export function sanitizeAuthError(message: string, fallback = 'Something went wrong. Please try again.'): string {
-  return /insert into|select\s|update\s|delete\s|postgres|failed query|constraint|violates|23505|drizzle/i.test(
-    message,
-  )
-    ? fallback
-    : message;
-}
+/** Re-exported from authValidation. */
+export { sanitizeAuthError } from './authValidation';
 
 export async function deleteAccount(): Promise<void> {
   const token = await getToken();

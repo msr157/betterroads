@@ -20,6 +20,10 @@ find /proj/node_modules -name "build" -maxdepth 5 -type d -exec rm -rf {} + 2>/d
 find /proj/node_modules -name ".cxx" -maxdepth 5 -type d -exec rm -rf {} + 2>/dev/null || true
 
 npm ci --no-audit --no-fund
+echo "▶ Verifying mobile TypeScript types and unit tests..."
+npm run typecheck
+npm test
+echo "✔ Pre-build checks passed."
 npx expo prebuild --clean --platform android --no-install
 
 cp /signing/betterroads-upload.jks android/app/
