@@ -8,7 +8,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { SITE } from '@/lib/constants';
 import AuthorityLookup from './AuthorityLookup';
 import TimelineBar from './TimelineBar';
-import { dayRange, fetchContracts, fetchEvents, fetchHotspots, fetchLeaderboard, fetchRoads, fetchStats, fetchTimeline, searchIndiaPlaces } from './api';
+import { dayRange, fetchContracts, fetchEvents, fetchHotspots, fetchLeaderboard, fetchRoads, fetchSegmentCivic, fetchStats, fetchTimeline, searchIndiaPlaces } from './api';
 import type { AuthorityRoadsGeojson, Bbox, Contributor, IndiaPlace, PotholeHotspot, PublicContract, PublicStats, RoadEvent, RoadSegment, TimelineData } from './api';
 import './map-page.css';
 import { rqiColorExpression, rqiLabel } from '@/components/map/rqiScale';
@@ -24,12 +24,18 @@ const validRoad = (s: RoadSegment) => s.geometry.length > 1 && s.geometry.some((
 const roadsGeo = (xs: RoadSegment[]): FeatureCollection => ({ type: 'FeatureCollection', features: xs.filter(validRoad).map((s) => ({ type: 'Feature', properties: { ...s, geometry: undefined }, geometry: { type: 'LineString', coordinates: s.geometry.map(([a, b]) => [b, a]) } })) });
 const eventsGeo = (xs: RoadEvent[]): FeatureCollection => ({ type: 'FeatureCollection', features: xs.filter((e) => e.type !== 'POTHOLE').map((e) => ({ type: 'Feature', properties: e, geometry: { type: 'Point', coordinates: [e.lon, e.lat] } })) });
 const hotspotsGeo = (xs: PotholeHotspot[]): FeatureCollection => ({ type: 'FeatureCollection', features: xs.map((h) => ({ type: 'Feature', properties: { ...h, badgeCount: h.aggregateCount ?? h.detectionCount }, geometry: { type: 'Point', coordinates: [h.lon, h.lat] } })) });
-const contractsGeo = (xs: PublicContract[], at?: string): FeatureCollection => ({ type: 'FeatureCollection', features: xs.filter((x) => x.geometry && (!at || !x.publishedAt || x.publishedAt.slice(0, 10) <= at)).map((x) => ({ type: 'Feature', properties: { id: x.id, roadName: x.roadName }, geometry: x.geometry! })) });
+const contractsGeo = (xs: PublicContract[], at?: string): FeatureCollection => ({ type: 'FeatureCollection', features: xs.filter((x) => x.geometry && (!at || !x.publishedAt || x.publishedAt.slice(0, 10) <= at)).map((x) => ({ type: 'Feature', properties: { id: x.id, roadName: x.roadName, city: x.city, contractorName: x.contractorName, tenderReference: x.tenderReference, status: x.status, agency: x.agency ?? '', dlpEndDate: x.dlpEndDate ?? x.guaranteeUntil ?? '', sanctionedEstimate: x.sanctionedEstimate ?? x.budget ?? null, contractorWorksWon: x.contractorWorksWon ?? null }, geometry: x.geometry! })) });
 function coverageGeo(xs: RoadSegment[]): FeatureCollection { const cells = new Map<string, RoadSegment[]>(); xs.filter(validRoad).forEach((s) => { const a = Math.floor(s.centerLat * 4) / 4, b = Math.floor(s.centerLon * 4) / 4, key = `${a}:${b}`; cells.set(key, [...(cells.get(key) ?? []), s]); }); return { type: 'FeatureCollection', features: [...cells].map(([key, value]) => { const [a, b] = key.split(':').map(Number); return { type: 'Feature', properties: { count: value.length, minLat: a, maxLat: a + .25, minLon: b, maxLon: b + .25 }, geometry: { type: 'Point', coordinates: [value.reduce((n, x) => n + x.centerLon, 0) / value.length, value.reduce((n, x) => n + x.centerLat, 0) / value.length] } }; }) }; }
 const placeName = (p: IndiaPlace) => p.address?.city ?? p.address?.town ?? p.address?.municipality ?? p.address?.village ?? p.display_name.split(',')[0];
 const placeBox = (p: IndiaPlace): Bbox => ({ minLat: +p.boundingbox[0], maxLat: +p.boundingbox[1], minLon: +p.boundingbox[2], maxLon: +p.boundingbox[3] });
 const mapBox = (m: MlMap): Bbox => { const b = m.getBounds(); return { minLat: b.getSouth(), maxLat: b.getNorth(), minLon: b.getWest(), maxLon: b.getEast() }; };
 const date = (v?: string | null) => !v ? 'Not recorded' : new Date(v.length === 10 ? `${v}T00:00:00` : v).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const money = (n: number | null | undefined) => n == null || !Number.isFinite(n) ? 'Not stated' : `₹${Math.round(n).toLocaleString('en-IN')}`;
+const dlpLabel = (end: string | null | undefined, status: string) => {
+  if (!end) return status === 'under-guarantee' ? 'Under warranty (end date unknown)' : 'No warranty end on record';
+  const active = end >= new Date().toISOString().slice(0, 10);
+  return active ? `Under warranty until ${date(end)}` : `Warranty ended ${date(end)}`;
+};
 const scoreWord = (n: number) => rqiLabel(n);
 const impactWord = (n: number) => n >= .67 ? 'High' : n >= .34 ? 'Medium' : 'Low';
 function popupRows(titleText: string, note: string, rows: [string, string][], technical: [string, string][] = []) { const root = document.createElement('div'); root.className = 'br-popup'; const title = document.createElement('h3'); title.textContent = titleText; root.append(title); const lead = document.createElement('p'); lead.className = 'br-popup-note'; lead.textContent = note; root.append(lead); const add = (parent: HTMLElement, [label, value]: [string, string]) => { const p = document.createElement('p'), b = document.createElement('strong'); b.textContent = `${label}: `; p.append(b, value); parent.append(p); }; rows.forEach((row) => add(root, row)); if (technical.length) { const details = document.createElement('details'), summary = document.createElement('summary'); summary.textContent = 'Technical details'; details.append(summary); technical.forEach((row) => add(details, row)); root.append(details); } return root; }
@@ -143,8 +149,61 @@ export default function MapPage() {
         setPlace(null);
       });
       m.on('click', 'authority', (e: MapLayerMouseEvent) => { const p = e.features?.[0]?.properties; if (!p) return; popup.setLngLat(e.lngLat).setDOMContent(popupRows(String(p.name || p.ref || 'Mapped reference road'), 'OpenStreetMap reference overlay — not an official maintenance assignment and not road-condition evidence.', [['Map number', p.ref ? String(p.ref) : 'Not recorded'], ['Class', p.highwayClass ? String(p.highwayClass).replace(/_/g, ' ') : 'Not recorded'], ['State / UT', p.stateUt ? String(p.stateUt) : 'Often missing on a single way']], [['OSM way', p.osmId != null ? String(p.osmId) : 'Not recorded']])).addTo(m); });
-      m.on('click', 'roads', (e: MapLayerMouseEvent) => { const p = e.features?.[0]?.properties; if (!p) return; const n = +p.rqi; popup.setLngLat(e.lngLat).setDOMContent(popupRows(`${Math.round(n)} / 100 · ${scoreWord(n)}`, 'Condition as measured by accepted journeys.', [['Accepted journey samples', String(p.sampleCount)], ['Reports by this date', String(p.eventCount)], ['Last evidence', date(p.lastEvidenceAt)]], [['Road reference', String(p.segmentKey)], ['Position wording', 'Recorded section centre']])).addTo(m); }); m.on('click', 'hotspots', (e: MapLayerMouseEvent) => { const f = e.features?.[0], p = f?.properties; if (!f || !p || f.geometry.type !== 'Point') return; if (p.confidence === 'regional') { m.easeTo({ center: f.geometry.coordinates as [number, number], zoom: Math.min(11, m.getZoom() + 4), duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600 }); scope.current = 'local'; setLocal(true); setPlace(null); return; } const accuracy = p.accuracyM == null ? null : +p.accuracyM; (m.getSource('accuracy') as GeoJSONSource).setData(accuracy ? accuracyCircle(+p.lon, +p.lat, accuracy) : EMPTY); const title = p.confidence === 'repeated' ? 'Repeatedly detected' : 'Possible pothole'; const precision = accuracy ? `Approximate position · ±${Math.round(accuracy)} m GPS radius` : 'Recorded position · GPS precision was not recorded'; popup.setLngLat(f.geometry.coordinates as [number, number]).setDOMContent(popupRows(title, 'Automatic sensor evidence detected by this date — repair status is not recorded.', [['Detections', String(p.detectionCount)], ['Accepted journeys', String(p.distinctJourneyCount)], ['First detected', date(p.firstDetectedAt)], ['Last detected', date(p.lastDetectedAt)], ['Severity', `${impactWord(+p.maximumSeverity)} · ${Math.round(+p.averageSeverity * 100)}% average`], ['GPS precision', precision]], [['Hotspot reference', String(p.id)]])).addTo(m); }); m.on('click', 'other-events', (e: MapLayerMouseEvent) => { const p = e.features?.[0]?.properties; if (!p) return; const precision = p.accuracyM == null ? 'GPS precision was not recorded' : `±${Math.round(+p.accuracyM)} m`; popup.setLngLat(e.lngLat).setDOMContent(popupRows(eventNames[p.type] ?? 'Road event', 'Shown separately from automatic pothole evidence.', [['Recorded', date(p.occurredAt)], ['Severity', `${impactWord(+p.severity)} · ${Math.round(+p.severity * 100)}%`], ['Travel speed', p.speedKmh == null ? 'Not recorded' : `${Math.round(+p.speedKmh)} km/h`], ['GPS precision', precision]], [['Report reference', String(p.id)], ['Road reference', p.segmentKey ? String(p.segmentKey) : 'Not recorded'], ['Recorded point', `${(+p.lat).toFixed(5)}, ${(+p.lon).toFixed(5)}`]])).addTo(m); });
-      ['coverage', 'hotspot-clusters', 'hotspots', 'roads', 'authority', 'other-events'].forEach((layer) => {
+      m.on('click', 'contracts', (e: MapLayerMouseEvent) => {
+        const p = e.features?.[0]?.properties; if (!p) return;
+        popup.setLngLat(e.lngLat).setDOMContent(popupRows(
+          p.roadName ? String(p.roadName) : 'Published road work',
+          'Civic ledger / tender copy linked to this stretch. BetterRoads does not verify award authenticity.',
+          [
+            ['Contractor', p.contractorName ? String(p.contractorName) : 'Not stated'],
+            ['Agency', p.agency ? String(p.agency) : 'Not stated'],
+            ['Sanction / budget', money(p.sanctionedEstimate == null ? null : +p.sanctionedEstimate)],
+            ['Warranty', dlpLabel(p.dlpEndDate ? String(p.dlpEndDate) : null, String(p.status || ''))],
+            ['Status', String(p.status || '—')],
+          ],
+          [
+            ['Tender reference', p.tenderReference ? String(p.tenderReference) : 'Not stated'],
+            ['City', p.city ? String(p.city) : 'Not stated'],
+            ['Contractor works on record', p.contractorWorksWon == null ? '—' : String(p.contractorWorksWon)],
+          ],
+        )).addTo(m);
+      });
+      m.on('click', 'roads', (e: MapLayerMouseEvent) => {
+        const p = e.features?.[0]?.properties; if (!p) return;
+        const n = +p.rqi;
+        const segmentKey = String(p.segmentKey);
+        popup.setLngLat(e.lngLat).setDOMContent(popupRows(`${Math.round(n)} / 100 · ${scoreWord(n)}`, 'Condition as measured by accepted journeys. Loading civic ledger…', [['Accepted journey samples', String(p.sampleCount)], ['Reports by this date', String(p.eventCount)], ['Last evidence', date(p.lastEvidenceAt)]], [['Road reference', segmentKey], ['Position wording', 'Recorded section centre']])).addTo(m);
+        void fetchSegmentCivic(segmentKey).then((civic) => {
+          const top = civic.contracts[0];
+          const rows: [string, string][] = [
+            ['Accepted journey samples', String(p.sampleCount)],
+            ['Reports by this date', String(p.eventCount)],
+            ['Last evidence', date(p.lastEvidenceAt)],
+          ];
+          if (top) {
+            rows.push(
+              ['Who paved (ledger)', top.contractorName],
+              ['Agency', top.agency ?? 'Not stated'],
+              ['Sanction', money(top.sanctionedEstimate ?? top.awardedBid)],
+              ['Warranty', dlpLabel(top.dlpEndDate ?? top.guaranteeUntil, top.status)],
+            );
+          }
+          const officials = civic.officials.slice(0, 3).map((o) => `${o.role}${o.officeOrWard ? ` ${o.officeOrWard}` : ''}: ${o.personName ?? '—'}`).join(' · ');
+          popup.setDOMContent(popupRows(
+            `${Math.round(n)} / 100 · ${scoreWord(n)}`,
+            top ? 'Condition plus published civic ledger for this section.' : 'Condition as measured by accepted journeys. No published ledger link for this cell yet.',
+            rows,
+            [
+              ['Road reference', segmentKey],
+              ['Tender', top?.tenderReference ?? '—'],
+              ['Representatives (names only)', officials || 'None loaded'],
+              ['Note', civic.disclaimer],
+            ],
+          ));
+        }).catch(() => undefined);
+      });
+      m.on('click', 'hotspots', (e: MapLayerMouseEvent) => { const f = e.features?.[0], p = f?.properties; if (!f || !p || f.geometry.type !== 'Point') return; if (p.confidence === 'regional') { m.easeTo({ center: f.geometry.coordinates as [number, number], zoom: Math.min(11, m.getZoom() + 4), duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600 }); scope.current = 'local'; setLocal(true); setPlace(null); return; } const accuracy = p.accuracyM == null ? null : +p.accuracyM; (m.getSource('accuracy') as GeoJSONSource).setData(accuracy ? accuracyCircle(+p.lon, +p.lat, accuracy) : EMPTY); const title = p.confidence === 'repeated' ? 'Repeatedly detected' : 'Possible pothole'; const precision = accuracy ? `Approximate position · ±${Math.round(accuracy)} m GPS radius` : 'Recorded position · GPS precision was not recorded'; popup.setLngLat(f.geometry.coordinates as [number, number]).setDOMContent(popupRows(title, 'Automatic sensor evidence detected by this date — repair status is not recorded.', [['Detections', String(p.detectionCount)], ['Accepted journeys', String(p.distinctJourneyCount)], ['First detected', date(p.firstDetectedAt)], ['Last detected', date(p.lastDetectedAt)], ['Severity', `${impactWord(+p.maximumSeverity)} · ${Math.round(+p.averageSeverity * 100)}% average`], ['GPS precision', precision]], [['Hotspot reference', String(p.id)]])).addTo(m); }); m.on('click', 'other-events', (e: MapLayerMouseEvent) => { const p = e.features?.[0]?.properties; if (!p) return; const precision = p.accuracyM == null ? 'GPS precision was not recorded' : `±${Math.round(+p.accuracyM)} m`; popup.setLngLat(e.lngLat).setDOMContent(popupRows(eventNames[p.type] ?? 'Road event', 'Shown separately from automatic pothole evidence.', [['Recorded', date(p.occurredAt)], ['Severity', `${impactWord(+p.severity)} · ${Math.round(+p.severity * 100)}%`], ['Travel speed', p.speedKmh == null ? 'Not recorded' : `${Math.round(+p.speedKmh)} km/h`], ['GPS precision', precision]], [['Report reference', String(p.id)], ['Road reference', p.segmentKey ? String(p.segmentKey) : 'Not recorded'], ['Recorded point', `${(+p.lat).toFixed(5)}, ${(+p.lon).toFixed(5)}`]])).addTo(m); });
+      ['coverage', 'hotspot-clusters', 'hotspots', 'roads', 'authority', 'other-events', 'contracts'].forEach((layer) => {
         m.on('mouseenter', layer, () => { m.getCanvas().style.cursor = 'pointer'; });
         m.on('mouseleave', layer, () => { m.getCanvas().style.cursor = ''; });
       });
@@ -172,7 +231,7 @@ export default function MapPage() {
       )}
     </section>
     <div className="map-actions"><button className={layerOpen ? 'active' : ''} onClick={() => { setLayerOpen(!layerOpen); setAuthorityOpen(false); }}><Icon name="layers"/> Layers</button><button className={authorityOpen ? 'active' : ''} onClick={() => { setAuthorityOpen(!authorityOpen); setLayerOpen(false); }}><Icon name="data"/> Authority</button><button className={panel ? 'active' : ''} onClick={() => setPanel(panel ? null : 'overview')}><Icon name="data"/> Data</button></div>
-    {layerOpen && <section className="map-layer-card"><CardHead title="Map layers" close={() => setLayerOpen(false)}/>{([['potholes', 'Automatic pothole signals', `${hotspots.length} hotspots in this view.`], ['roads', 'Road condition', 'Green is good; amber and red need attention.'], ['coverage', 'Coverage beacons', 'Saffron markers show measured areas.'], ['otherEvents', 'Other road events', `${eventCount} bumps, swerves, breakers, or manual reports.`], ['contracts', 'Published road work', `${contracts.length} records available.`]] as [Layer, string, string][]).map(([key, title, note]) => <label key={key}><input type="checkbox" checked={layers[key]} onChange={() => setLayers((x) => ({ ...x, [key]: !x[key] }))}/><span><strong>{title}</strong><small>{note}</small></span></label>)}<p className="map-note">Potholes are automatic sensor detections only. Repeated means at least two separate accepted journeys—not a confirmed defect.</p></section>}
+    {layerOpen && <section className="map-layer-card"><CardHead title="Map layers" close={() => setLayerOpen(false)}/>{([['potholes', 'Automatic pothole signals', `${hotspots.length} hotspots in this view.`], ['roads', 'Road condition', 'Green is good; amber and red need attention.'], ['coverage', 'Coverage beacons', 'Saffron markers show measured areas.'], ['otherEvents', 'Other road events', `${eventCount} bumps, swerves, breakers, or manual reports.`], ['contracts', 'Road ledger (who paved)', `${contracts.length} published tenders — contractor, sanction, warranty.`]] as [Layer, string, string][]).map(([key, title, note]) => <label key={key}><input type="checkbox" checked={layers[key]} onChange={() => setLayers((x) => ({ ...x, [key]: !x[key] }))}/><span><strong>{title}</strong><small>{note}</small></span></label>)}<p className="map-note">Potholes are automatic sensor detections only. Repeated means at least two separate accepted journeys—not a confirmed defect. Ledger rows repeat public tenders; they are not legal proof.</p></section>}
     {authorityOpen && <AuthorityLookup onClose={() => { applyAuthorityGeo(null); setAuthorityOpen(false); }} onAuthorityGeo={(geo) => applyAuthorityGeo(geo)} />}
     <div className="map-legend"><span><i className="pin-key"/>Pothole signal</span><span><i className="good"/>Good</span><span><i className="warn"/>Attention</span><span><i className="poor"/>Poor</span>{authorityOverlayOn && <span><i className="authority-key"/>Authority map</span>}</div>{loading && <div className="map-loading">Updating evidence…</div>}{truncated && <div className="map-truncated">Zoom in to see all signals in this area.</div>}
     {local && resolved && !regionError && !emptyCity && <aside className={`map-mission ${missionCollapsed ? 'is-collapsed' : ''}`}>

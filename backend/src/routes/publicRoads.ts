@@ -460,8 +460,15 @@ router.get('/contracts', async (c) => {
              rc.start_date::text AS "startDate", rc.end_date::text AS "endDate",
              rc.budget, rc.status, rc.guarantee_until::text AS "guaranteeUntil",
              rc.notes, rc.geometry, rc.published_at::text AS "publishedAt",
+             rc.agency, rc.division_unit AS "divisionUnit", rc.work_class AS "workClass",
+             rc.sanctioned_estimate AS "sanctionedEstimate", rc.awarded_bid AS "awardedBid",
+             rc.dlp_months AS "dlpMonths", rc.dlp_end_date::text AS "dlpEndDate",
+             rc.flags_mask AS "flagsMask", rc.matched_road_name AS "matchedRoadName",
+             rc.ledger_city AS "ledgerCity",
              c.id AS "contractorId", c.name AS "contractorName",
-             c.registration_number AS "contractorRegistrationNumber"
+             c.registration_number AS "contractorRegistrationNumber",
+             c.total_works_won AS "contractorWorksWon",
+             c.is_debarred AS "contractorDebarred"
       FROM road_contracts rc JOIN contractors c ON c.id = rc.contractor_id
       WHERE rc.published = true
       ORDER BY rc.published_at DESC NULLS LAST, rc.id DESC
@@ -471,6 +478,71 @@ router.get('/contracts', async (c) => {
   } catch (err) {
     console.error('[public/contracts]', err);
     return c.json({ ok: false, error: 'Failed to load contracts.' }, 500);
+  }
+});
+
+/**
+ * Civic ledger card for a citizen segment (who paved / DLP).
+ * Public response never includes officer phone/email.
+ */
+router.get('/roads/:segmentKey/civic', async (c) => {
+  const segmentKey = c.req.param('segmentKey');
+  if (!segmentKey || segmentKey.length > 64) {
+    return c.json({ ok: false, error: 'Invalid segment key.' }, 400);
+  }
+  try {
+    const contracts = await db.execute(sql`
+      SELECT rc.id, rc.road_name AS "roadName", rc.city, rc.tender_reference AS "tenderReference",
+             rc.details, rc.status, rc.agency, rc.division_unit AS "divisionUnit",
+             rc.sanctioned_estimate AS "sanctionedEstimate", rc.awarded_bid AS "awardedBid",
+             rc.dlp_months AS "dlpMonths", rc.dlp_end_date::text AS "dlpEndDate",
+             rc.guarantee_until::text AS "guaranteeUntil", rc.flags_mask AS "flagsMask",
+             rc.matched_road_name AS "matchedRoadName",
+             rsc.confidence_tier AS "confidenceTier", rsc.match_method AS "matchMethod",
+             c.name AS "contractorName", c.total_works_won AS "contractorWorksWon",
+             c.is_debarred AS "contractorDebarred"
+      FROM road_segment_contracts rsc
+      JOIN road_contracts rc ON rc.id = rsc.road_contract_id
+      JOIN contractors c ON c.id = rc.contractor_id
+      WHERE rsc.segment_key = ${segmentKey} AND rc.published = true
+      ORDER BY rc.dlp_end_date DESC NULLS LAST, rc.id DESC
+      LIMIT 20
+    `);
+
+    const officials = await db.execute(sql`
+      SELECT role, office_or_ward AS "officeOrWard", person_name AS "personName", party, city
+      FROM reference.civic_officials
+      WHERE lower(city) IN (
+        SELECT lower(city) FROM road_contracts rc
+        JOIN road_segment_contracts rsc ON rsc.road_contract_id = rc.id
+        WHERE rsc.segment_key = ${segmentKey}
+        LIMIT 1
+      )
+      AND role IN ('AC', 'PC', 'councillor', 'Ward', 'MLA', 'MP')
+      ORDER BY role, office_or_ward
+      LIMIT 12
+    `);
+
+    const seg = await db.execute(sql`
+      SELECT segment_key AS "segmentKey", current_rqi AS "currentRqi", sample_count AS "sampleCount", event_count AS "eventCount"
+      FROM road_segments WHERE segment_key = ${segmentKey} LIMIT 1
+    `);
+
+    return c.json(
+      {
+        ok: true,
+        segment: Array.isArray(seg) ? seg[0] ?? null : null,
+        contracts,
+        officials,
+        disclaimer:
+          'Contract and officer rows repeat published civic ledgers. BetterRoads does not verify award authenticity or legal liability. Contacts are never shown on the public map.',
+      },
+      200,
+      CACHE,
+    );
+  } catch (err) {
+    console.error('[public/roads/civic]', err);
+    return c.json({ ok: false, error: 'Failed to load civic ledger for this road.' }, 500);
   }
 });
 

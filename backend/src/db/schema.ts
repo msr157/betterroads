@@ -100,17 +100,34 @@ export const adminSessions = pgTable(
   (t) => [uniqueIndex('admin_sessions_token_idx').on(t.tokenHash), index('admin_sessions_admin_idx').on(t.administratorId)],
 );
 
-export const contractors = pgTable('contractors', {
-  id: serial('id').primaryKey(),
-  name: text('name').notNull(),
-  registrationNumber: text('registration_number'),
-  contactName: text('contact_name'),
-  email: text('email'),
-  phone: text('phone'),
-  address: text('address'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const contractors = pgTable(
+  'contractors',
+  {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull(),
+    registrationNumber: text('registration_number'),
+    contactName: text('contact_name'),
+    email: text('email'),
+    phone: text('phone'),
+    address: text('address'),
+    externalFirmId: text('external_firm_id'),
+    cinPan: text('cin_pan'),
+    totalWorksWon: integer('total_works_won').notNull().default(0),
+    totalRevenueCr: doublePrecision('total_revenue_cr'),
+    singleBidWinPct: doublePrecision('single_bid_win_pct'),
+    medianBidRatio: doublePrecision('median_bid_ratio'),
+    directors: jsonb('directors').notNull().default([]),
+    associatedAgencies: jsonb('associated_agencies').notNull().default([]),
+    isDebarred: boolean('is_debarred').notNull().default(false),
+    durabilityRating: doublePrecision('durability_rating'),
+    sourceId: text('source_id'),
+    ledgerCity: text('ledger_city'),
+    meta: jsonb('meta').notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('contractors_external_firm_uidx').on(t.externalFirmId)],
+);
 
 export const roadContracts = pgTable(
   'road_contracts',
@@ -131,10 +148,34 @@ export const roadContracts = pgTable(
     geometry: jsonb('geometry'),
     published: boolean('published').notNull().default(false),
     publishedAt: timestamp('published_at', { withTimezone: true }),
+    externalTenderId: text('external_tender_id'),
+    agency: text('agency'),
+    divisionUnit: text('division_unit'),
+    workClass: text('work_class'),
+    sanctionedEstimate: doublePrecision('sanctioned_estimate'),
+    awardedBid: doublePrecision('awarded_bid'),
+    bidsCount: integer('bids_count'),
+    callsCount: integer('calls_count'),
+    dlpMonths: integer('dlp_months'),
+    dlpEndDate: date('dlp_end_date'),
+    flagsMask: integer('flags_mask').notNull().default(0),
+    spatialConfidence: integer('spatial_confidence'),
+    matchedRoadName: text('matched_road_name'),
+    ledgerCity: text('ledger_city'),
+    sourceId: text('source_id'),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true }),
+    meta: jsonb('meta').notNull().default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('road_contracts_city_idx').on(t.city), index('road_contracts_published_idx').on(t.published), index('road_contracts_contractor_idx').on(t.contractorId)],
+  (t) => [
+    index('road_contracts_city_idx').on(t.city),
+    index('road_contracts_published_idx').on(t.published),
+    index('road_contracts_contractor_idx').on(t.contractorId),
+    uniqueIndex('road_contracts_external_tender_uidx').on(t.externalTenderId),
+    index('road_contracts_ledger_city_idx').on(t.ledgerCity),
+    index('road_contracts_matched_road_idx').on(t.matchedRoadName),
+  ],
 );
 
 /**
@@ -622,6 +663,24 @@ export const roadSegments = pgTable(
 );
 
 export type RoadSegment = typeof roadSegments.$inferSelect;
+
+/** Links citizen ~100 m cells to ledger tenders (name / proximity match). */
+export const roadSegmentContracts = pgTable(
+  'road_segment_contracts',
+  {
+    segmentKey: text('segment_key')
+      .notNull()
+      .references(() => roadSegments.segmentKey, { onDelete: 'cascade' }),
+    roadContractId: integer('road_contract_id')
+      .notNull()
+      .references(() => roadContracts.id, { onDelete: 'cascade' }),
+    confidenceTier: integer('confidence_tier').notNull().default(3),
+    matchDistanceM: doublePrecision('match_distance_m'),
+    matchMethod: text('match_method').notNull().default('road_name_token'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('road_segment_contracts_contract_idx').on(t.roadContractId)],
+);
 
 /**
  * segment_snapshots — daily RQI time-series per segment. This is what powers

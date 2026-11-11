@@ -171,7 +171,61 @@ export function formatDay(day: string): string {
 }
 
 export type Contributor = { id: number; name: string; mappedKm: number; journeyCount: number; contributingSince: string; lastContributionAt: string };
-export type PublicContract = { id: number; roadName: string; city: string; ward: string | null; contractorName: string; tenderReference: string | null; startDate: string | null; endDate: string | null; budget: number | null; status: string; guaranteeUntil: string | null; publishedAt: string | null; geometry: GeoJSON.Geometry | null };
+export type PublicContract = {
+  id: number;
+  roadName: string;
+  city: string;
+  ward: string | null;
+  contractorName: string;
+  tenderReference: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  budget: number | null;
+  status: string;
+  guaranteeUntil: string | null;
+  publishedAt: string | null;
+  geometry: GeoJSON.Geometry | null;
+  agency?: string | null;
+  divisionUnit?: string | null;
+  workClass?: string | null;
+  sanctionedEstimate?: number | null;
+  awardedBid?: number | null;
+  dlpMonths?: number | null;
+  dlpEndDate?: string | null;
+  flagsMask?: number | null;
+  matchedRoadName?: string | null;
+  ledgerCity?: string | null;
+  contractorWorksWon?: number | null;
+  contractorDebarred?: boolean | null;
+};
+
+export type CivicLedgerResponse = {
+  ok: boolean;
+  segment: { segmentKey: string; currentRqi: number; sampleCount: number; eventCount: number } | null;
+  contracts: Array<{
+    id: number;
+    roadName: string;
+    city: string;
+    tenderReference: string | null;
+    status: string;
+    agency: string | null;
+    contractorName: string;
+    sanctionedEstimate: number | null;
+    awardedBid: number | null;
+    dlpMonths: number | null;
+    dlpEndDate: string | null;
+    guaranteeUntil: string | null;
+    contractorWorksWon: number | null;
+  }>;
+  officials: Array<{ role: string; officeOrWard: string | null; personName: string | null; party: string | null; city: string }>;
+  disclaimer: string;
+};
+
+export async function fetchSegmentCivic(segmentKey: string): Promise<CivicLedgerResponse> {
+  const res = await fetch(`${API_URL}/api/public/roads/${encodeURIComponent(segmentKey)}/civic`);
+  if (!res.ok) throw new Error(`civic ledger request failed (${res.status})`);
+  return res.json();
+}
 
 export async function fetchLeaderboard(period: 'monthly' | 'lifetime'): Promise<Contributor[]> {
   const res = await fetch(`${API_URL}/api/public/leaderboard?period=${period}`);

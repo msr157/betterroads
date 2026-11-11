@@ -51,6 +51,10 @@ run_cjs sync-places.cjs soft
 run_cjs sync-district-works.cjs soft
 run_cjs sync-field-units.cjs soft
 
+# Soft: Sarthak city ledgers (pub.s1d.me) + officials (cityofficials.s1d.me)
+run_cjs sync-city-ledgers.cjs soft
+run_cjs sync-city-officials.cjs soft
+
 # Road network metadata (Geofabrik). Geometry preserved by importOsmRoads.
 if [ -s osm/india-latest.osm.pbf ]; then
   echo "[authority] OSM road metadata refresh…"

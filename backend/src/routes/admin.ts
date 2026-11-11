@@ -550,10 +550,89 @@ router.post('/contractors', zValidator('json', contractorSchema), async (c) => {
 router.put('/contractors/:id', zValidator('json', contractorSchema), async (c) => { const [row] = await db.update(contractors).set({ ...c.req.valid('json'), updatedAt: sql`now()` }).where(eq(contractors.id, Number(c.req.param('id')))).returning(); return row ? c.json({ ok: true, contractor: row }) : c.json({ ok: false, error: 'Contractor not found.' }, 404); });
 router.delete('/contractors/:id', async (c) => { try { await db.delete(contractors).where(eq(contractors.id, Number(c.req.param('id')))); return c.json({ ok: true }); } catch { return c.json({ ok: false, error: 'Contractor is in use.' }, 409); } });
 
-router.get('/contracts', async (c) => { const rows = await db.execute(sql`SELECT rc.id, rc.contractor_id AS "contractorId", rc.road_name AS "roadName", rc.city, rc.ward, rc.tender_reference AS "tenderReference", rc.details, rc.start_date::text AS "startDate", rc.end_date::text AS "endDate", rc.budget, rc.status, rc.guarantee_until::text AS "guaranteeUntil", rc.notes, rc.geometry, rc.published, rc.published_at AS "publishedAt", rc.created_at AS "createdAt", rc.updated_at AS "updatedAt", c.name AS "contractorName" FROM road_contracts rc JOIN contractors c ON c.id=rc.contractor_id ORDER BY rc.updated_at DESC`); return c.json({ ok: true, contracts: rows }); });
+router.get('/contracts', async (c) => { const rows = await db.execute(sql`SELECT rc.id, rc.contractor_id AS "contractorId", rc.road_name AS "roadName", rc.city, rc.ward, rc.tender_reference AS "tenderReference", rc.details, rc.start_date::text AS "startDate", rc.end_date::text AS "endDate", rc.budget, rc.status, rc.guarantee_until::text AS "guaranteeUntil", rc.notes, rc.geometry, rc.published, rc.published_at AS "publishedAt", rc.created_at AS "createdAt", rc.updated_at AS "updatedAt", rc.agency, rc.division_unit AS "divisionUnit", rc.work_class AS "workClass", rc.sanctioned_estimate AS "sanctionedEstimate", rc.awarded_bid AS "awardedBid", rc.dlp_months AS "dlpMonths", rc.dlp_end_date::text AS "dlpEndDate", rc.flags_mask AS "flagsMask", rc.matched_road_name AS "matchedRoadName", rc.ledger_city AS "ledgerCity", rc.external_tender_id AS "externalTenderId", c.name AS "contractorName" FROM road_contracts rc JOIN contractors c ON c.id=rc.contractor_id ORDER BY rc.updated_at DESC`); return c.json({ ok: true, contracts: rows }); });
 router.post('/contracts', zValidator('json', contractSchema), async (c) => { const v = c.req.valid('json'); const [row] = await db.insert(roadContracts).values({ ...v, publishedAt: v.published ? new Date() : null }).returning(); return c.json({ ok: true, contract: row }, 201); });
 router.put('/contracts/:id', zValidator('json', contractSchema), async (c) => { const v = c.req.valid('json'); const [row] = await db.update(roadContracts).set({ ...v, publishedAt: v.published ? sql`coalesce(${roadContracts.publishedAt}, now())` : null, updatedAt: sql`now()` }).where(eq(roadContracts.id, Number(c.req.param('id')))).returning(); return row ? c.json({ ok: true, contract: row }) : c.json({ ok: false, error: 'Contract not found.' }, 404); });
 router.delete('/contracts/:id', async (c) => { const [row] = await db.delete(roadContracts).where(eq(roadContracts.id, Number(c.req.param('id')))).returning({ id: roadContracts.id }); return row ? c.json({ ok: true }) : c.json({ ok: false, error: 'Contract not found.' }, 404); });
+
+router.get('/contractors/leaderboard', async (c) => {
+  const rows = await db.execute(sql`
+    SELECT c.id, c.name, c.ledger_city AS "ledgerCity", c.total_works_won AS "totalWorksWon",
+           c.total_revenue_cr AS "totalRevenueCr", c.single_bid_win_pct AS "singleBidWinPct",
+           c.median_bid_ratio AS "medianBidRatio", c.is_debarred AS "isDebarred",
+           c.durability_rating AS "durabilityRating",
+           count(rc.id)::int AS "contractCount",
+           count(rc.id) FILTER (WHERE rc.status = 'under-guarantee')::int AS "activeDlpCount"
+    FROM contractors c
+    LEFT JOIN road_contracts rc ON rc.contractor_id = c.id
+    WHERE c.ledger_city IS NOT NULL OR c.total_works_won > 0
+    GROUP BY c.id
+    ORDER BY c.total_works_won DESC NULLS LAST, "contractCount" DESC
+    LIMIT 200
+  `);
+  return c.json({ ok: true, contractors: rows });
+});
+
+router.get('/contracts/:id/dlp-notice', async (c) => {
+  const id = Number(c.req.param('id'));
+  if (!Number.isFinite(id) || id <= 0) return c.json({ ok: false, error: 'Invalid contract id.' }, 400);
+  const { buildDlpNoticeDraft, DLP_NOTICE_DISCLAIMER } = await import('../civic/dlpNotice.js');
+  const rows = await db.execute(sql`
+    SELECT rc.id, rc.road_name AS "roadName", rc.city, rc.tender_reference AS "tenderReference",
+           rc.details, rc.agency, rc.division_unit AS "divisionUnit",
+           rc.sanctioned_estimate AS "sanctionedEstimate", rc.awarded_bid AS "awardedBid",
+           rc.start_date::text AS "startDate", rc.end_date::text AS "endDate",
+           rc.dlp_months AS "dlpMonths", rc.dlp_end_date::text AS "dlpEndDate",
+           rc.guarantee_until::text AS "guaranteeUntil", c.name AS "contractorName"
+    FROM road_contracts rc JOIN contractors c ON c.id = rc.contractor_id
+    WHERE rc.id = ${id} LIMIT 1
+  `);
+  const row = (rows as unknown as Array<Record<string, unknown>>)[0];
+  if (!row) return c.json({ ok: false, error: 'Contract not found.' }, 404);
+
+  const linked = await db.execute(sql`
+    SELECT rsc.segment_key AS "segmentKey", rs.current_rqi AS "currentRqi",
+           (SELECT count(*)::int FROM pothole_hotspots ph WHERE ph.segment_key = rsc.segment_key) AS "potholeCount"
+    FROM road_segment_contracts rsc
+    JOIN road_segments rs ON rs.segment_key = rsc.segment_key
+    WHERE rsc.road_contract_id = ${id}
+    ORDER BY rs.current_rqi ASC NULLS LAST
+    LIMIT 1
+  `);
+  const link = (linked as unknown as Array<Record<string, unknown>>)[0];
+
+  const officer = await db.execute(sql`
+    SELECT person_name AS "personName", role, office_or_ward AS "officeOrWard"
+    FROM reference.civic_officials
+    WHERE lower(city) = lower(${String(row.city)}) AND role = 'officer'
+    ORDER BY id LIMIT 1
+  `);
+  const off = (officer as unknown as Array<Record<string, unknown>>)[0];
+
+  const draft = buildDlpNoticeDraft({
+    tenderReference: (row.tenderReference as string) ?? null,
+    agency: (row.agency as string) ?? null,
+    divisionUnit: (row.divisionUnit as string) ?? null,
+    roadName: String(row.roadName),
+    city: String(row.city),
+    workTitle: (row.details as string) ?? null,
+    contractorName: String(row.contractorName),
+    sanctionedEstimate: row.sanctionedEstimate == null ? null : Number(row.sanctionedEstimate),
+    awardedBid: row.awardedBid == null ? null : Number(row.awardedBid),
+    startDate: (row.startDate as string) ?? null,
+    endDate: (row.endDate as string) ?? null,
+    dlpMonths: row.dlpMonths == null ? null : Number(row.dlpMonths),
+    dlpEndDate: (row.dlpEndDate as string) ?? null,
+    guaranteeUntil: (row.guaranteeUntil as string) ?? null,
+    segmentKey: link ? String(link.segmentKey) : null,
+    currentRqi: link?.currentRqi == null ? null : Number(link.currentRqi),
+    potholeCount: link?.potholeCount == null ? null : Number(link.potholeCount),
+    officerName: off ? String(off.personName ?? off.officeOrWard ?? '') : null,
+    officerRole: off ? String(off.role) : null,
+  });
+
+  return c.json({ ok: true, disclaimer: DLP_NOTICE_DISCLAIMER, draft, contractId: id });
+});
 
 router.get('/contracts/template.csv', (c) => c.text('contractorName,registrationNumber,roadName,city,ward,tenderReference,startDate,endDate,budget,status,guaranteeUntil,published,notes\n', 200, { 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="betterroads-contract-import.csv"' }));
 router.post('/contracts/import', async (c) => {
