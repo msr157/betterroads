@@ -80,13 +80,25 @@ async function upsertSource(
   `;
 }
 
-async function syncOneCity(sql: postgres.Sql, spec: CityLedgerSpec): Promise<{ firms: number; contracts: number }> {
+async function loadLedgerHtml(spec: CityLedgerSpec): Promise<{ html: string; url: string }> {
+  const localDir = process.env.CITY_LEDGER_HTML_DIR?.trim();
+  if (localDir) {
+    const { readFile } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+    const path = join(localDir, `${spec.slug}.html`);
+    const html = await readFile(path, 'utf8');
+    return { html, url: `file://${path}` };
+  }
   const url = `${PUB_BASE}/p/${spec.slug}/file`;
   const res = await fetch(url, {
     headers: { 'user-agent': 'BetterRoads-city-ledger-sync/1.0', accept: 'text/html' },
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${spec.slug}`);
-  const html = await res.text();
+  return { html: await res.text(), url };
+}
+
+async function syncOneCity(sql: postgres.Sql, spec: CityLedgerSpec): Promise<{ firms: number; contracts: number }> {
+  const { html, url } = await loadLedgerHtml(spec);
   const b64 = extractLedgerBase64(html);
   const sha = createHash('sha256').update(b64).digest('hex');
   const pack = JSON.parse(gunzipSync(Buffer.from(b64, 'base64')).toString('utf8')) as LedgerPackage;

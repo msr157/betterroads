@@ -459,7 +459,13 @@ router.get('/contracts', async (c) => {
              rc.tender_reference AS "tenderReference", rc.details,
              rc.start_date::text AS "startDate", rc.end_date::text AS "endDate",
              rc.budget, rc.status, rc.guarantee_until::text AS "guaranteeUntil",
-             rc.notes, rc.geometry, rc.published_at::text AS "publishedAt",
+             rc.notes,
+             CASE
+               WHEN rc.geometry IS NULL THEN NULL
+               WHEN jsonb_typeof(rc.geometry) = 'string' THEN (rc.geometry #>> '{}')::jsonb
+               ELSE rc.geometry
+             END AS geometry,
+             rc.published_at::text AS "publishedAt",
              rc.agency, rc.division_unit AS "divisionUnit", rc.work_class AS "workClass",
              rc.sanctioned_estimate AS "sanctionedEstimate", rc.awarded_bid AS "awardedBid",
              rc.dlp_months AS "dlpMonths", rc.dlp_end_date::text AS "dlpEndDate",
