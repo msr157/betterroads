@@ -3,9 +3,12 @@ import { gunzipSync } from 'node:zlib';
 import postgres from 'postgres';
 import {
   CITY_LEDGERS,
+  KANPUR_ROW,
   WORK,
   addMonthsIso,
+  detectLedgerFormat,
   extractLedgerBase64,
+  lonLatLineFromRoad,
   mapLedgerStage,
   normalizeFirmName,
   roadGeometryFromEncoded,
@@ -102,18 +105,26 @@ async function syncOneCity(sql: postgres.Sql, spec: CityLedgerSpec): Promise<{ f
   const b64 = extractLedgerBase64(html);
   const sha = createHash('sha256').update(b64).digest('hex');
   const pack = JSON.parse(gunzipSync(Buffer.from(b64, 'base64')).toString('utf8')) as LedgerPackage;
-  const works = pack.works ?? [];
+  const format = detectLedgerFormat(pack);
+  const works = format === 'kanpur' ? (pack.rows ?? []) : (pack.works ?? []);
   const firms = pack.firms ?? [];
   const roads = pack.roads ?? [];
-  const statementAsOf = asOfDate(pack.meta);
+  const statementAsOf = asOfDate(pack.meta) || (pack.built && /^\d{4}-\d{2}-\d{2}/.test(pack.built) ? pack.built.slice(0, 10) : new Date().toISOString().slice(0, 10));
   const fetchedAt = new Date();
+  const defaultAgency =
+    format === 'kanpur'
+      ? str(pack.unit) || str(pack.city) || 'Kanpur Nagar Nigam'
+      : null;
 
   await upsertSource(sql, spec, url, statementAsOf, sha, works.length);
 
-  const workRoad = new Map<number, (typeof roads)[number]>();
-  for (const road of roads) {
-    for (const wi of Array.isArray(road.w) ? road.w : []) {
-      if (typeof wi === 'number' && Number.isFinite(wi)) workRoad.set(wi, road);
+  const workRoad = new Map<number, Extract<(typeof roads)[number], { n?: string; w?: number[]; g?: unknown }>>();
+  if (format === 'delhi') {
+    for (const road of roads) {
+      if (!road || Array.isArray(road)) continue;
+      for (const wi of Array.isArray(road.w) ? road.w : []) {
+        if (typeof wi === 'number' && Number.isFinite(wi)) workRoad.set(wi, road);
+      }
     }
   }
 
@@ -125,23 +136,26 @@ async function syncOneCity(sql: postgres.Sql, spec: CityLedgerSpec): Promise<{ f
     const rawName = normalizeFirmName(str(firm[0]));
     if (!rawName) continue;
     const externalFirmId = `${spec.city.toLowerCase()}:firm:${i}`;
-    const won = num(firm[3]) ?? 0;
-    const revenueCr = num(firm[5]);
-    const agencies = Array.isArray(firm[10]) ? firm[10] : [];
-    const links = Array.isArray(firm[11]) ? firm[11] : [];
-    const related = Array.isArray(firm[12]) ? firm[12] : [];
+    const won = format === 'kanpur' ? (num(firm[1]) ?? 0) : (num(firm[3]) ?? 0);
+    const revenueRaw = format === 'kanpur' ? num(firm[2]) : num(firm[5]);
+    const revenueCr =
+      revenueRaw == null ? null : format === 'kanpur' && revenueRaw > 1000 ? revenueRaw / 1e7 : revenueRaw;
+    const agencies = format === 'kanpur' ? (Array.isArray(firm[7]) ? firm[7] : []) : Array.isArray(firm[10]) ? firm[10] : [];
+    const links = format === 'kanpur' ? [] : Array.isArray(firm[11]) ? firm[11] : [];
+    const related = format === 'kanpur' ? (Array.isArray(firm[8]) ? firm[8] : []) : Array.isArray(firm[12]) ? firm[12] : [];
     const perf = firm[14] && typeof firm[14] === 'object' ? (firm[14] as Record<string, unknown>) : {};
     const singleBidPct =
       typeof perf.one === 'number' && typeof perf.n === 'number' && perf.n > 0 ? (perf.one / perf.n) * 100 : null;
-    const medianBidRatio = typeof perf.ratio === 'number' ? perf.ratio : null;
+    const medianBidRatio =
+      format === 'kanpur' ? (num(firm[6]) != null ? (num(firm[6]) as number) / 100 : null) : typeof perf.ratio === 'number' ? perf.ratio : null;
     const debarred = links.some(
       (l) =>
         l &&
         typeof l === 'object' &&
         /debar|blacklist|insolvent|suspend/i.test(str((l as { status?: unknown }).status)),
     );
-    const kind = str(firm[1]);
-    const meta = { kind, links };
+    const kind = format === 'kanpur' ? 'firm' : str(firm[1]);
+    const meta = { kind, links, format };
 
     const existing = await sql<{ id: number }[]>`
       SELECT id FROM contractors WHERE external_firm_id = ${externalFirmId} LIMIT 1
@@ -253,72 +267,107 @@ async function syncOneCity(sql: postgres.Sql, spec: CityLedgerSpec): Promise<{ f
     ledger_city: string;
     source_id: string;
     fetched_at: Date;
-    meta: { stage: string; why: unknown; seg: unknown };
+    meta: { stage: string; why: unknown; seg: unknown; format?: string };
   };
 
   const prepared: ContractRow[] = [];
   for (let i = 0; i < works.length; i++) {
     const w = works[i]!;
-    const tenderId = str(w[WORK.ID]);
+    const tenderId = str(format === 'kanpur' ? w[KANPUR_ROW.ID] : w[WORK.ID]);
     if (!tenderId) continue;
     const externalTenderId = `${spec.city.toLowerCase()}:${tenderId}`;
-    const firmIdx = num(w[WORK.FIRM2]);
-    const firmName = str(w[WORK.FIRM]) || str(w[WORK.L1]) || 'Unknown contractor';
+    const firmIdx = num(format === 'kanpur' ? w[KANPUR_ROW.FID] : w[WORK.FIRM2]);
+    const firmName =
+      format === 'kanpur'
+        ? str(w[KANPUR_ROW.FIRM]) || 'Unknown contractor'
+        : str(w[WORK.FIRM]) || str(w[WORK.L1]) || 'Unknown contractor';
     const contractorId =
       firmIdx != null && firmIdx >= 0 && firmIdByIndex.has(firmIdx)
         ? firmIdByIndex.get(firmIdx)!
         : await ensureContractor(firmName);
 
-    const road = workRoad.get(i);
-    const matchedRoadName = road?.n ? str(road.n) : '';
-    const roadName = matchedRoadName || str(w[WORK.TITLE]).slice(0, 200) || tenderId;
-    const stage = str(w[WORK.STAGE]);
+    let matchedRoadName = '';
+    let geometry: ReturnType<typeof roadGeometryFromEncoded> = null;
+    if (format === 'delhi') {
+      const road = workRoad.get(i);
+      matchedRoadName = road?.n ? str(road.n) : '';
+      geometry = road ? roadGeometryFromEncoded(road.g) : null;
+    } else {
+      const place = str(w[KANPUR_ROW.NAME]);
+      matchedRoadName = place ? `Ward/Area ${place}` : '';
+      const seg = num(w[KANPUR_ROW.SEG]);
+      if (seg != null && seg > 0 && roads[seg]) geometry = lonLatLineFromRoad(roads[seg]);
+    }
+
+    const title = str(format === 'kanpur' ? w[KANPUR_ROW.TITLE] : w[WORK.TITLE]);
+    const roadName = matchedRoadName || title.slice(0, 200) || tenderId;
+    const stage = str(format === 'kanpur' ? w[KANPUR_ROW.STAGE] : w[WORK.STAGE]);
     const status = mapLedgerStage(stage);
-    const months = num(w[WORK.MONTHS]);
-    const done = isoDate(w[WORK.DONE]);
-    const start = isoDate(w[WORK.START]) ?? isoDate(w[WORK.PUB]);
-    const dlpEnd = done && months ? addMonthsIso(done, months) : null;
-    const estimate = num(w[WORK.VAL]);
-    const awarded = num(w[WORK.AWARD]) ?? num(w[WORK.L1V]);
-    const workClass = str(w[WORK.CLS]);
+    const months = num(format === 'kanpur' ? w[KANPUR_ROW.DLP] : w[WORK.MONTHS]);
+    const done =
+      format === 'kanpur' ? isoDate(w[KANPUR_ROW.DONE]) || isoDate(w[KANPUR_ROW.END]) : isoDate(w[WORK.DONE]);
+    const start =
+      format === 'kanpur'
+        ? done || isoDate(w[KANPUR_ROW.PUB])
+        : isoDate(w[WORK.START]) ?? isoDate(w[WORK.PUB]);
+    let dlpEnd = done && months && months > 0 ? addMonthsIso(done, months) : null;
+    if (format === 'kanpur' && !dlpEnd && status === 'completed') {
+      // Many Kanpur AOCs omit DLP months; use 12-month statutory default when award date known.
+      dlpEnd = done ? addMonthsIso(done, 12) : null;
+    }
+    const estimate = num(format === 'kanpur' ? w[KANPUR_ROW.VAL] : w[WORK.VAL]);
+    const awarded =
+      format === 'kanpur' ? num(w[KANPUR_ROW.LOW]) : num(w[WORK.AWARD]) ?? num(w[WORK.L1V]);
+    const workClass = str(format === 'kanpur' ? w[KANPUR_ROW.CLS] : w[WORK.CLS]);
     const underGuarantee =
       dlpEnd != null && dlpEnd >= new Date().toISOString().slice(0, 10) && status === 'completed';
     const finalStatus = underGuarantee ? 'under-guarantee' : status;
     const publish =
       finalStatus === 'under-guarantee' ||
-      (finalStatus === 'completed' && !!matchedRoadName && /resurfacing|new or widening|flyover/i.test(workClass));
+      (finalStatus === 'completed' &&
+        (format === 'kanpur'
+          ? true
+          : !!matchedRoadName && /resurfacing|new or widening|flyover/i.test(workClass)));
 
     prepared.push({
       contractor_id: contractorId,
       road_name: roadName,
       city: spec.city,
       tender_reference: tenderId,
-      details: str(w[WORK.TITLE]) || null,
+      details: title || null,
       start_date: start,
       end_date: done,
       budget: estimate,
       status: finalStatus,
       guarantee_until: dlpEnd,
-      geometry: road ? roadGeometryFromEncoded(road.g) : null,
+      geometry,
       published: publish,
       published_at: publish ? fetchedAt : null,
       external_tender_id: externalTenderId,
-      agency: str(w[WORK.ORG]) || null,
-      division_unit: str(w[WORK.UNIT]) || null,
+      agency: format === 'kanpur' ? defaultAgency : str(w[WORK.ORG]) || null,
+      division_unit:
+        format === 'kanpur'
+          ? str(w[KANPUR_ROW.LEVEL]) || null
+          : str(w[WORK.UNIT]) || null,
       work_class: workClass || null,
       sanctioned_estimate: estimate,
       awarded_bid: awarded,
-      bids_count: num(w[WORK.BIDS]),
-      calls_count: num(w[WORK.CALLS]),
-      dlp_months: months,
+      bids_count: num(format === 'kanpur' ? w[KANPUR_ROW.BIDS] : w[WORK.BIDS]),
+      calls_count: num(format === 'kanpur' ? w[KANPUR_ROW.CALLS] : w[WORK.CALLS]),
+      dlp_months: format === 'kanpur' ? months || (status === 'completed' ? 12 : null) : months,
       dlp_end_date: dlpEnd,
-      flags_mask: num(w[WORK.FLAGS]) ?? 0,
-      spatial_confidence: num(w[WORK.TIER]),
+      flags_mask: num(format === 'kanpur' ? w[KANPUR_ROW.FLAGS] : w[WORK.FLAGS]) ?? 0,
+      spatial_confidence: num(format === 'kanpur' ? w[KANPUR_ROW.CONF] : w[WORK.TIER]),
       matched_road_name: matchedRoadName || null,
       ledger_city: spec.city,
       source_id: spec.sourceId,
       fetched_at: fetchedAt,
-      meta: { stage, why: w[WORK.WHY], seg: w[WORK.SEG] },
+      meta: {
+        stage,
+        why: format === 'kanpur' ? w[KANPUR_ROW.WHYC] : w[WORK.WHY],
+        seg: format === 'kanpur' ? w[KANPUR_ROW.SEG] : w[WORK.SEG],
+        format,
+      },
     });
   }
 

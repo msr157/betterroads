@@ -39,6 +39,34 @@ export const WORK = {
   AWL: 33,
 } as const;
 
+/**
+ * Kanpur Road Ledger row indices (different package shape: `rows` not `works`).
+ * Verified 2026-11 against pub.s1d.me/p/kanpur-road-ledger.
+ */
+export const KANPUR_ROW = {
+  PUB: 0,
+  TITLE: 1,
+  VAL: 2,
+  LOW: 3,
+  FIRM: 4,
+  STAGE: 5,
+  LEVEL: 6,
+  NAME: 7,
+  AREA: 8,
+  ID: 9,
+  BIDS: 10,
+  CLS: 11,
+  CALLS: 12,
+  CONF: 13,
+  WHYC: 14,
+  SEG: 15,
+  DLP: 16,
+  DONE: 17,
+  END: 18,
+  FLAGS: 19,
+  FID: 20,
+} as const;
+
 export const CITY_LEDGERS = [
   { slug: 'delhi-road-ledger', city: 'Delhi', sourceId: 's1d-delhi-road-ledger' },
   { slug: 'kanpur-road-ledger', city: 'Kanpur', sourceId: 's1d-kanpur-road-ledger' },
@@ -120,10 +148,31 @@ export function roadGeometryFromEncoded(parts: unknown): LineGeom | null {
 
 export type LedgerPackage = {
   meta?: { as_of?: string; works_total?: number };
-  roads?: Array<Record<string, unknown> & { n?: string; w?: number[]; g?: unknown }>;
+  city?: string;
+  unit?: string;
+  built?: string;
+  roads?: Array<Record<string, unknown> & { n?: string; w?: number[]; g?: unknown } | LonLat[]>;
   works?: unknown[][];
+  /** Kanpur-style tender rows */
+  rows?: unknown[][];
   firms?: unknown[][];
 };
+
+export function detectLedgerFormat(pack: LedgerPackage): 'delhi' | 'kanpur' {
+  if (Array.isArray(pack.rows) && pack.rows.length > 0) return 'kanpur';
+  return 'delhi';
+}
+
+export function lonLatLineFromRoad(road: unknown): LineGeom | null {
+  if (!Array.isArray(road) || road.length < 2) return null;
+  if (typeof road[0] === 'number') return null;
+  const coords = road.filter(
+    (p): p is LonLat =>
+      Array.isArray(p) && p.length >= 2 && typeof p[0] === 'number' && typeof p[1] === 'number',
+  ) as LonLat[];
+  if (coords.length < 2) return null;
+  return { type: 'LineString', coordinates: coords };
+}
 
 export function extractLedgerBase64(html: string): string {
   const match = html.match(/<script type="text\/plain" id="data">([\s\S]*?)<\/script>/i);

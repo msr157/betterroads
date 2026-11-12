@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  KANPUR_ROW,
   WORK,
   addMonthsIso,
   decodePolyline,
+  detectLedgerFormat,
   extractLedgerBase64,
+  lonLatLineFromRoad,
   mapLedgerStage,
   normalizeFirmName,
 } from './ledgerFields.js';
@@ -42,6 +45,26 @@ test('extractLedgerBase64 finds payload', () => {
   const html = `<html><script type="text/plain" id="data">abc123</script></html>`;
   assert.equal(extractLedgerBase64(html), 'abc123');
   assert.throws(() => extractLedgerBase64('<html></html>'));
+});
+
+test('detectLedgerFormat distinguishes Kanpur rows package', () => {
+  assert.equal(detectLedgerFormat({ rows: [['x']] }), 'kanpur');
+  assert.equal(detectLedgerFormat({ works: [['x']] }), 'delhi');
+});
+
+test('kanpur row indices match package constants', () => {
+  assert.equal(KANPUR_ROW.ID, 9);
+  assert.equal(KANPUR_ROW.FID, 20);
+  assert.equal(KANPUR_ROW.DONE, 17);
+});
+
+test('lonLatLineFromRoad builds LineString', () => {
+  const g = lonLatLineFromRoad([
+    [80.3, 26.4],
+    [80.31, 26.41],
+  ]);
+  assert.equal(g?.type, 'LineString');
+  assert.equal(g?.coordinates.length, 2);
 });
 
 test('DLP draft includes disclaimer and tender facts', () => {
