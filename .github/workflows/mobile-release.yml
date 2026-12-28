@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   android:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RACKOPS_RUNNER || 'self-hosted' }}
     timeout-minutes: 90
     # One build at a time — concurrent Gradle builds exhaust the runner
     # disk (mergeReleaseNativeLibs "No space left on device"), see runs
