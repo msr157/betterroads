@@ -47,7 +47,7 @@ export const LEGAL = {
   governingLawState: 'Maharashtra',
 
   // Keep in sync when the documents are materially updated.
-  effectiveDate: '14 August 2026',
+  effectiveDate: '29 December 2026',
 } as const;
 
 // How BetterRoads works — visualised along the road.

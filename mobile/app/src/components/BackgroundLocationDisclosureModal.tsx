@@ -1,5 +1,6 @@
 import {
   ActivityIndicator,
+  Linking,
   Modal,
   Pressable,
   SafeAreaView,
@@ -74,6 +75,19 @@ export function BackgroundLocationDisclosureModal({
                   </View>
                 ))}
               </View>
+
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => {
+                  Linking.openURL(BACKGROUND_LOCATION_DISCLOSURE_COPY.privacyPolicyUrl).catch(() => {});
+                }}
+                style={styles.privacyLink}
+                hitSlop={8}
+              >
+                <Text style={styles.privacyLinkText}>
+                  Read our {BACKGROUND_LOCATION_DISCLOSURE_COPY.privacyPolicyLabel}
+                </Text>
+              </Pressable>
             </ScrollView>
 
             <View style={styles.actions}>
@@ -237,5 +251,15 @@ const styles = StyleSheet.create({
     color: theme.ink2,
     fontSize: 15,
     fontWeight: '700',
+  },
+  privacyLink: {
+    alignSelf: 'flex-start',
+    marginTop: 14,
+  },
+  privacyLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: theme.saffronLift,
+    textDecorationLine: 'underline',
   },
 });

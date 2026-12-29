@@ -10,6 +10,8 @@ export const BACKGROUND_LOCATION_DISCLOSURE_COPY = {
   ],
   continueLabel: 'Continue',
   declineLabel: 'Not Now',
+  privacyPolicyLabel: 'Privacy Policy',
+  privacyPolicyUrl: 'https://betterroads.org/privacy',
 } as const;
 
 export type AutoJourneyToggleAction = 'disable' | 'enable_directly' | 'show_disclosure';

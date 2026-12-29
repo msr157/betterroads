@@ -381,8 +381,26 @@ export function OnboardingView({
             </Pressable>
 
             <Text style={styles.disclaimerText}>
-              Location detects your city for mapping. Guest works offline-first; Google or email OTP is optional for sync.
+              Guest works offline-first; Google or email OTP is optional for sync. No location permission is requested until you start a journey or enable Autopilot.
             </Text>
+
+            <View style={styles.legalLinksRow}>
+              <Pressable
+                accessibilityRole="link"
+                hitSlop={8}
+                onPress={() => { Linking.openURL('https://betterroads.org/privacy').catch(() => {}); }}
+              >
+                <Text style={styles.legalLinkText}>Privacy Policy</Text>
+              </Pressable>
+              <Text style={styles.legalSeparator}>·</Text>
+              <Pressable
+                accessibilityRole="link"
+                hitSlop={8}
+                onPress={() => { Linking.openURL('https://betterroads.org/terms').catch(() => {}); }}
+              >
+                <Text style={styles.legalLinkText}>Terms</Text>
+              </Pressable>
+            </View>
           </View>
         )}
       </View>
@@ -809,5 +827,22 @@ const styles = StyleSheet.create({
     color: theme.ink3,
     textAlign: 'center',
     lineHeight: 15,
+  },
+  legalLinksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  legalLinkText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: theme.saffronLift,
+    textDecorationLine: 'underline',
+  },
+  legalSeparator: {
+    fontSize: 11,
+    color: theme.ink3,
   },
 });

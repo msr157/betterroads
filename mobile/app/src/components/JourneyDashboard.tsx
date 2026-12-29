@@ -382,7 +382,7 @@ export function JourneyDashboard({
                           <Text style={styles.autopilotSubtitle}>
                             {autoJourneyEnabled
                               ? 'Automatically senses when you drive (>8 km/h) and uploads your journey when you park.'
-                              : 'Tap to enable automatic background drive detection and zero-click uploading.'
+                              : 'Off by default. Tap to enable background drive detection (>8 km/h) or use Start Journey manually.'
                             }
                           </Text>
                         </View>
@@ -588,6 +588,24 @@ export function JourneyDashboard({
             <Text style={styles.footerFootnote}>
               • Raw vibration windows are validated before appearing on public maps.
             </Text>
+          </View>
+
+          <View style={styles.legalLinksRow}>
+            <Pressable
+              accessibilityRole="link"
+              hitSlop={8}
+              onPress={() => openSocial('https://betterroads.org/privacy')}
+            >
+              <Text style={styles.legalLinkText}>Privacy Policy</Text>
+            </Pressable>
+            <Text style={styles.legalSeparator}>·</Text>
+            <Pressable
+              accessibilityRole="link"
+              hitSlop={8}
+              onPress={() => openSocial('https://betterroads.org/terms')}
+            >
+              <Text style={styles.legalLinkText}>Terms of Service</Text>
+            </Pressable>
           </View>
 
           {/* Social Channels in Dashboard Footer */}
@@ -1200,6 +1218,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: theme.saffronLift,
+  },
+  legalLinksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  legalLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: theme.ink2,
+    textDecorationLine: 'underline',
+  },
+  legalSeparator: {
+    fontSize: 12,
+    color: theme.ink3,
   },
   footerFootnote: {
     fontSize: 11,

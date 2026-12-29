@@ -124,10 +124,10 @@ export default function AppDownload() {
             <span className="text-2xl mt-0.5">🚀</span>
             <div>
               <h3 className="font-display font-bold text-base text-ink">
-                How It Works: The Zero-Click Google Maps Flow
+                How It Works: Optional Hands-Free Google Maps Flow
               </h3>
               <p className="mt-1 text-xs sm:text-sm text-ink-2 leading-relaxed">
-                Wondering if you need to press &quot;Start&quot;? No. Mount your phone, open Google Maps for navigation, and BetterRoads auto-records at &gt;8 km/h.
+                Enable Autopilot once on the dashboard (off by default), mount your phone, open Google Maps for navigation, and BetterRoads auto-records at &gt;8 km/h.
               </p>
             </div>
           </div>
@@ -161,9 +161,10 @@ export default function AppDownload() {
           <div className="mt-3 space-y-3 text-[0.975rem] leading-relaxed text-ink-2">
             <p>
               Fix your phone to a dashboard or handlebar holder, pick your vehicle,
-              and tap <strong className="text-ink">Start journey</strong>. Recording
-              runs while the app is open — end the journey when you arrive and it
-              uploads itself (or waits for network).
+              and tap <strong className="text-ink">Start journey</strong> (or opt in to{' '}
+              <strong className="text-ink">Autopilot</strong>). Android keeps recording
+              through a visible foreground notification even if your screen is locked —
+              end the journey when you arrive and it uploads itself (or waits for network).
             </p>
           </div>
         </section>
@@ -188,10 +189,11 @@ export default function AppDownload() {
         <div className="mt-14 rounded-2xl border border-line p-6 text-sm leading-relaxed text-ink-2">
           <p className="eyebrow mb-2">What it collects</p>
           <p>
-            Location while a journey you started is running, motion-sensor
-            readings, a random install ID, and a private contributor ID with a
-            unique username. No email, phone number, or contacts are required.
-            Full details in the{' '}
+            Location while a journey you started is running (plus background location
+            only if you explicitly opt in to Autopilot after reading the in-app
+            disclosure), motion-sensor readings, a random install ID, and a private
+            contributor ID with a unique username. No email, phone number, or contacts
+            are required. Full details in the{' '}
             <a href="/privacy" className="link-underline font-medium text-ink">
               Privacy Policy
             </a>

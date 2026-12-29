@@ -193,14 +193,19 @@ export class JourneyRecorder {
   }
 
   /**
-   * Requests foreground location, notification, and background location permissions.
+   * Requests foreground location, background location, and notification permissions.
    * MUST ONLY be invoked after the user taps "Continue" on the Prominent Disclosure modal.
    */
   static async requestBackgroundLocationAfterDisclosure(): Promise<boolean> {
     try {
-      const hasFg = await JourneyRecorder.requestForegroundPermissions();
-      if (!hasFg) return false;
+      const fg = await Location.requestForegroundPermissionsAsync();
+      if (fg.status !== 'granted') return false;
       const { status } = await Location.requestBackgroundPermissionsAsync();
+      if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+        try {
+          await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+        } catch {}
+      }
       return status === 'granted';
     } catch {
       return false;

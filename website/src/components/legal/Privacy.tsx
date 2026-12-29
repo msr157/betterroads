@@ -68,9 +68,10 @@ export default function Privacy() {
         <ul>
           <li>
             <strong>Precise location (GPS)</strong> — recorded while a journey is in progress (manual
-            Start or optional Autopilot after you explicitly enable it), to map which roads you
-            travelled and where road events occurred. Autopilot may use background location only when
-            you turn it on; it is off by default;
+            Start or optional Autopilot after you review the in-app prominent disclosure and turn it
+            on), to map which roads you travelled and where road events occurred. Autopilot is off
+            by default and uses background location to enable automated journey recording even when
+            the app is closed or not in use;
           </li>
           <li>
             <strong>Motion sensor readings</strong> (accelerometer and gyroscope) — to detect

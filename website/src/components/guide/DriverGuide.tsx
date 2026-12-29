@@ -116,7 +116,7 @@ export default function DriverGuide() {
                   <h2 className="font-display text-xl sm:text-2xl font-bold text-ink">
                     The Hands-Free Google Maps Flow
                   </h2>
-                  <p className="text-sm text-ink-2">Zero button clicks needed while riding or driving</p>
+                  <p className="text-sm text-ink-2">Optional — turn on Autopilot once (off by default) for hands-free rides</p>
                 </div>
               </div>
 
@@ -307,7 +307,7 @@ export default function DriverGuide() {
                   </div>
                   <h3 className="font-display font-bold text-base text-ink">Turn Off Autopilot</h3>
                   <p className="mt-2 text-xs leading-relaxed text-ink-2">
-                    On the home dashboard, flick the Autopilot switch from <strong>AUTOPILOT ON</strong> to <strong>MANUAL</strong>.
+                    Autopilot is off by default. Whenever you enable it and want manual control back, flick the switch to <strong>MANUAL</strong>.
                   </p>
                 </div>
 
@@ -356,7 +356,7 @@ export default function DriverGuide() {
                   <span className="text-3xl mb-3 block">📡</span>
                   <h3 className="font-display font-bold text-base text-ink">100% Offline Resilience</h3>
                   <p className="mt-2 text-xs leading-relaxed text-ink-2">
-                    No cell signal on rural roads or tunnels? All vibration data is stored safely in a local SQLite queue and uploads when network returns.
+                    No cell signal on rural roads or tunnels? All vibration data is stored safely in a local on-device journal and uploads when network returns.
                   </p>
                 </div>
 

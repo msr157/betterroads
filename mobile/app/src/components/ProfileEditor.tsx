@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Platform,
   Pressable,
   SafeAreaView,
@@ -653,6 +654,27 @@ export function ProfileEditor({
             <View style={styles.accountZone}>
               <View style={styles.accountDivider} />
               <View style={styles.footerLinks}>
+                <Pressable
+                  accessibilityRole="link"
+                  onPress={() => { Linking.openURL('https://betterroads.org/privacy').catch(() => {}); }}
+                  style={styles.footerLinkButton}
+                  hitSlop={10}
+                >
+                  <Text style={styles.legalLinkText}>Privacy Policy</Text>
+                </Pressable>
+
+                <Text style={styles.footerSeparator}>·</Text>
+
+                <Pressable
+                  accessibilityRole="link"
+                  onPress={() => { Linking.openURL('https://betterroads.org/terms').catch(() => {}); }}
+                  style={styles.footerLinkButton}
+                  hitSlop={10}
+                >
+                  <Text style={styles.legalLinkText}>Terms</Text>
+                </Pressable>
+              </View>
+              <View style={styles.footerLinks}>
                 <Pressable onPress={onLogout} style={styles.footerLinkButton} hitSlop={10}>
                   <Text style={styles.logoutText}>Log Out</Text>
                 </Pressable>
@@ -1216,6 +1238,12 @@ const styles = StyleSheet.create({
     color: theme.saffronLift,
     fontSize: 14,
     fontWeight: '700',
+  },
+  legalLinkText: {
+    color: theme.ink2,
+    fontSize: 13,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   deleteText: {
     color: theme.danger,

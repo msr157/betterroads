@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Platform } from 'react-native';
-import * as Location from 'expo-location';
-import { INDIA_STATES } from '@/indiaLocations';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { JourneyRecorder, type CollectionRecorderSnapshot } from '@/journeyRecorder';
 import { AutoJourneyController, type AutoJourneyState } from '@/autoJourney';
@@ -41,55 +39,6 @@ if (GOOGLE_AUTH_ENABLED) {
 }
 
 type Phase = 'idle' | 'recording' | 'uploading';
-
-async function detectUserLocation(): Promise<{
-  stateCode: string | null;
-  cityName: string | null;
-}> {
-  const timeoutPromise = new Promise<{ stateCode: null; cityName: null }>((resolve) =>
-    setTimeout(() => resolve({ stateCode: null, cityName: null }), 2500)
-  );
-
-  const detectPromise = (async () => {
-    try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') return { stateCode: null, cityName: null };
-      const loc = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-      const geo = await Location.reverseGeocodeAsync({
-        latitude: loc.coords.latitude,
-        longitude: loc.coords.longitude,
-      });
-      if (!geo || geo.length === 0) return { stateCode: null, cityName: null };
-      const first = geo[0];
-      if (!first) return { stateCode: null, cityName: null };
-      const regionName = (first.region || first.subregion || '').trim();
-      const cityName = (
-        first.city ||
-        first.subregion ||
-        first.district ||
-        ''
-      ).trim() || null;
-
-      const allStates = INDIA_STATES;
-      const matchedState = allStates.find(
-        (s) =>
-          s.name.toLowerCase() === regionName.toLowerCase() ||
-          s.isoCode.toLowerCase() === regionName.toLowerCase() ||
-          (regionName.length > 3 &&
-            s.name.toLowerCase().includes(regionName.toLowerCase())),
-      );
-
-      const stateCode = matchedState?.isoCode || null;
-      return { stateCode, cityName };
-    } catch {
-      return { stateCode: null, cityName: null };
-    }
-  })();
-
-  return Promise.race([detectPromise, timeoutPromise]);
-}
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('idle');
@@ -310,36 +259,15 @@ export default function App() {
     try {
       setAuthError(null);
       setAuthLoading(true);
-      const detected = await detectUserLocation();
       await GoogleSignin.hasPlayServices();
       const response = await GoogleSignin.signIn();
       if (response.type === 'success') {
         const idToken = response.data.idToken;
         if (!idToken) throw new Error('Google did not return an ID token.');
-        const { user: profile, isNewUser } = await exchangeGoogleToken(idToken);
-
-        if (isNewUser) {
-          let initialCity = profile.city;
-          if (detected.cityName && detected.stateCode) {
-            initialCity = `${detected.cityName}, ${detected.stateCode}`;
-          } else if (detected.stateCode) {
-            initialCity = `, ${detected.stateCode}`;
-          }
-
-          const draftProfile: UserProfile = {
-            ...profile,
-            city: initialCity || profile.city,
-          };
-
-          setUser(draftProfile);
-          setIsInitialSetup(false);
-          setEditingProfile(false);
-        } else {
-          // Returning contributor: keep their existing identity & profile data
-          setUser(profile);
-          setIsInitialSetup(false);
-          setEditingProfile(false);
-        }
+        const { user: profile } = await exchangeGoogleToken(idToken);
+        setUser(profile);
+        setIsInitialSetup(false);
+        setEditingProfile(false);
 
         await flushLegacyQueue();
         await flushCollectionQueue();
@@ -358,30 +286,10 @@ export default function App() {
     try {
       setAuthError(null);
       setAuthLoading(true);
-      const detected = await detectUserLocation();
-      const { user: profile, isNewUser } = await verifyEmailOtp(email, otp);
-
-      if (isNewUser) {
-        let initialCity = profile.city;
-        if (detected.cityName && detected.stateCode) {
-          initialCity = `${detected.cityName}, ${detected.stateCode}`;
-        } else if (detected.stateCode) {
-          initialCity = `, ${detected.stateCode}`;
-        }
-
-        const draftProfile: UserProfile = {
-          ...profile,
-          city: initialCity || profile.city,
-        };
-
-        setUser(draftProfile);
-        setIsInitialSetup(false);
-        setEditingProfile(false);
-      } else {
-        setUser(profile);
-        setIsInitialSetup(false);
-        setEditingProfile(false);
-      }
+      const { user: profile } = await verifyEmailOtp(email, otp);
+      setUser(profile);
+      setIsInitialSetup(false);
+      setEditingProfile(false);
 
       await flushLegacyQueue();
       await flushCollectionQueue();
@@ -417,26 +325,9 @@ export default function App() {
       setAuthError(null);
       setAuthLoading(true);
 
-      // 1. Detect location on 3rd onboarding step to autofill draft profile
-      const detected = await detectUserLocation();
-
-      // 2. Create / restore contributor guest session
+      // Create / restore contributor guest session without prompting for location on entry
       const profile = await enterBetterRoads();
-
-      // 3. Pre-populate detected location into draft profile
-      let initialCity = profile.city;
-      if (detected.cityName && detected.stateCode) {
-        initialCity = `${detected.cityName}, ${detected.stateCode}`;
-      } else if (detected.stateCode) {
-        initialCity = `, ${detected.stateCode}`;
-      }
-
-      const draftProfile: UserProfile = {
-        ...profile,
-        city: initialCity || profile.city,
-      };
-
-      setUser(draftProfile);
+      setUser(profile);
       setIsInitialSetup(false);
       setEditingProfile(false);
       await flushLegacyQueue();

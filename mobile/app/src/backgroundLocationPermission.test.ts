@@ -13,6 +13,7 @@ test('prominent disclosure includes Google Play required background location phr
   );
   assert.equal(BACKGROUND_LOCATION_DISCLOSURE_COPY.continueLabel, 'Continue');
   assert.equal(BACKGROUND_LOCATION_DISCLOSURE_COPY.declineLabel, 'Not Now');
+  assert.equal(BACKGROUND_LOCATION_DISCLOSURE_COPY.privacyPolicyUrl, 'https://betterroads.org/privacy');
   assert.ok(BACKGROUND_LOCATION_DISCLOSURE_COPY.details.length >= 2);
 });
 

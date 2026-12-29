@@ -124,9 +124,9 @@ export function GuideModal({ visible, onClose }: Props) {
               <View style={styles.summaryCard}>
                 <Ionicons name="navigate-circle-outline" size={36} color={theme.saffronLift} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.summaryTitle}>The &quot;Zero-Click&quot; Google Maps Flow</Text>
+                  <Text style={styles.summaryTitle}>Optional Hands-Free Google Maps Flow</Text>
                   <Text style={styles.summaryText}>
-                    You do NOT need to press any button or keep BetterRoads on screen. Drive naturally with navigation!
+                    Autopilot is off by default. Turn it on once from the dashboard (after reviewing background location consent) to record while navigating in Google Maps.
                   </Text>
                 </View>
               </View>
@@ -208,9 +208,9 @@ export function GuideModal({ visible, onClose }: Props) {
                   <Ionicons name="toggle" size={20} color={theme.saffronLift} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.infoRowTitle}>1. Toggle Autopilot to &quot;Manual&quot;</Text>
+                  <Text style={styles.infoRowTitle}>1. Stay in &quot;Manual&quot; Mode</Text>
                   <Text style={styles.infoRowDesc}>
-                    Tap the Autopilot switch on the home dashboard to switch from &quot;Autopilot On&quot; to &quot;Manual Start Only&quot;.
+                    Autopilot is off by default. If you enabled it, toggle the Autopilot switch off on the home dashboard to return to Manual Start Only.
                   </Text>
                 </View>
               </View>
@@ -311,7 +311,7 @@ export function GuideModal({ visible, onClose }: Props) {
               <View style={styles.faqCard}>
                 <Text style={styles.faqQuestion}>What if I lose cellular connection or drive in a tunnel?</Text>
                 <Text style={styles.faqAnswer}>
-                  BetterRoads is 100% offline-first. All sensor windows and GPS fixes are compressed and saved into a local SQLite journal on your device. Once you reconnect to Wi-Fi or cellular, it syncs seamlessly.
+                  BetterRoads is 100% offline-first. All sensor windows and GPS fixes are saved into a local on-device journal. Once you reconnect to Wi-Fi or cellular, it syncs seamlessly.
                 </Text>
               </View>
 
