@@ -44,6 +44,11 @@ jobs:
       - name: Auth smoke (phone gone + SQL leak guards)
         run: pnpm --filter @betterroads/backend test:auth-smoke
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: AI tests
         run: |
           python3 -m pip install -e "ai[test]"
