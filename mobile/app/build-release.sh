@@ -14,7 +14,7 @@ cleanup_ownership() {
 trap cleanup_ownership EXIT
 export CI=1
 export NODE_ENV=production
-export GRADLE_OPTS="-Xmx3g -XX:MaxMetaspaceSize=1g"
+export GRADLE_OPTS="-Xmx3g -XX:MaxMetaspaceSize=1g -Djava.net.preferIPv4Stack=true"
 export NODE_OPTIONS="--max-old-space-size=4096"
 export EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID="${EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:-442862883976-469oq99ltigrf6u9kk886pn0mn41715o.apps.googleusercontent.com}"
 export EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID="${EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID:-442862883976-dgnrl99otk3nseq195u0jq4kgmrja4a7.apps.googleusercontent.com}"
@@ -55,7 +55,7 @@ WORKERS="${GRADLE_WORKERS:-2}"
 cat >> android/gradle.properties <<EOF
 org.gradle.daemon=false
 org.gradle.workers.max=$WORKERS
-org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g
+org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Djava.net.preferIPv4Stack=true
 kotlin.daemon.jvmargs=-Xmx1g
 BR_UPLOAD_STORE_FILE=betterroads-upload.jks
 BR_UPLOAD_KEY_ALIAS=betterroads-upload
@@ -72,6 +72,7 @@ node patch-android-release.mjs android/app/build.gradle
 
 # lintVital* is skipped: it re-analyzes every library module (metaspace-heavy)
 # and gates nothing we ship — this is a sideload/Play upload, not a lint gate.
+sed -i 's/networkTimeout=[0-9]*/networkTimeout=120000/' android/gradle/wrapper/gradle-wrapper.properties 2>/dev/null || true
 cd android
 chmod +x ./gradlew 2>/dev/null || true
 ./gradlew --no-daemon --max-workers $WORKERS :app:bundleRelease :app:assembleRelease \
