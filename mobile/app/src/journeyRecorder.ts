@@ -152,7 +152,8 @@ export class JourneyRecorder {
     this.legacyScorer = new SensorEngine(config.vehicleClass, () => Crypto.randomUUID());
   }
 
-  static async requestPermissions(): Promise<boolean> {
+  /** Requests foreground location + notification permissions for manual foreground-service recording. Never requests background location. */
+  static async requestForegroundPermissions(): Promise<boolean> {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') return false;
@@ -161,11 +162,46 @@ export class JourneyRecorder {
           await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
         } catch {}
       }
-      // Request background location so autopilot tracking continues seamlessly with screen locked
-      try {
-        await Location.requestBackgroundPermissionsAsync();
-      } catch {}
       return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Non-prompting check for background location permission. */
+  static async hasBackgroundLocationPermission(): Promise<boolean> {
+    if (Platform.OS === 'web') return false;
+    try {
+      const { status } = await Location.getBackgroundPermissionsAsync();
+      return status === 'granted';
+    } catch {
+      return false;
+    }
+  }
+
+  /** Non-prompting check ensuring foreground and background location are already granted for Autopilot. */
+  static async hasAutoJourneyPermissions(): Promise<boolean> {
+    if (Platform.OS === 'web') return false;
+    try {
+      const fg = await Location.getForegroundPermissionsAsync();
+      if (fg.status !== 'granted') return false;
+      const bg = await Location.getBackgroundPermissionsAsync();
+      return bg.status === 'granted';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Requests foreground location, notification, and background location permissions.
+   * MUST ONLY be invoked after the user taps "Continue" on the Prominent Disclosure modal.
+   */
+  static async requestBackgroundLocationAfterDisclosure(): Promise<boolean> {
+    try {
+      const hasFg = await JourneyRecorder.requestForegroundPermissions();
+      if (!hasFg) return false;
+      const { status } = await Location.requestBackgroundPermissionsAsync();
+      return status === 'granted';
     } catch {
       return false;
     }

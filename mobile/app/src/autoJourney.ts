@@ -122,8 +122,8 @@ export class AutoJourneyController {
   private async startSniffing(): Promise<void> {
     if (this.sniffSub) return;
     try {
-      if (!(await JourneyRecorder.requestPermissions())) {
-        this.cb.onError('Auto-journey needs location (and notification) permission first.');
+      if (!(await JourneyRecorder.hasAutoJourneyPermissions())) {
+        this.cb.onError('Auto-journey needs background location permission first.');
         this.setState('idle');
         return;
       }

@@ -73,6 +73,9 @@ jobs:
           sudo apt-get clean 2>/dev/null || true
           df -h /
 
+      - name: Install mobile dependencies for pre-flight checks
+        run: npm ci --prefix mobile/app
+
       - name: Build signed APK and AAB
         env:
           BETTERROADS_RELEASE_CHANNEL: ${{ steps.release.outputs.channel }}

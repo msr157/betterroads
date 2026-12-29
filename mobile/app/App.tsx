@@ -5,6 +5,10 @@ import { INDIA_STATES } from '@/indiaLocations';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { JourneyRecorder, type CollectionRecorderSnapshot } from '@/journeyRecorder';
 import { AutoJourneyController, type AutoJourneyState } from '@/autoJourney';
+import {
+  resolveAutoJourneyToggleAction,
+  shouldAutoStartAutoJourney,
+} from '@/backgroundLocationPermission';
 import { flushQueue as flushLegacyQueue, pendingCount as legacyPendingCount } from '@/upload';
 import { collectionProfileIsCurrent, controlledCollectionIsAuthorized, flushCollectionQueue, pendingCollectionCount, uploadCollectionOrQueue } from '@/collection/queue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -26,6 +30,7 @@ import { OnboardingView } from '@/components/OnboardingView';
 import { JourneyDashboard } from '@/components/JourneyDashboard';
 import { ProfileEditor } from '@/components/ProfileEditor';
 import { FeedbackModal } from '@/components/FeedbackModal';
+import { BackgroundLocationDisclosureModal } from '@/components/BackgroundLocationDisclosureModal';
 
 if (GOOGLE_AUTH_ENABLED) {
   GoogleSignin.configure({
@@ -102,8 +107,10 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [autoJourneyState, setAutoJourneyState] = useState<AutoJourneyState>('idle');
-  const [autoJourneyEnabled, setAutoJourneyEnabled] = useState(true);
+  const [autoJourneyEnabled, setAutoJourneyEnabled] = useState(false);
   const [autoJourneyEpoch, setAutoJourneyEpoch] = useState(0);
+  const [bgDisclosureVisible, setBgDisclosureVisible] = useState(false);
+  const [bgDisclosureBusy, setBgDisclosureBusy] = useState(false);
   const initialProfile = profileFor('CAR');
   const [vehicleSubtype, setVehicleSubtype] = useState(initialProfile.subtypes[0]!);
   const [mountPosition, setMountPosition] = useState(initialProfile.mountPositions[0]!);
@@ -156,7 +163,8 @@ export default function App() {
     })();
   }, []);
 
-  // Auto-journey is opt-in (AsyncStorage). Default off — never silent-record.
+  // Auto-journey is strictly opt-in (AsyncStorage + existing background location consent).
+  // Never trigger OS background location prompts automatically on screen load.
   useEffect(() => {
     const prev = autoControllerRef.current;
     if (prev) { void prev.destroy(); autoControllerRef.current = null; }
@@ -166,23 +174,14 @@ export default function App() {
     let cancelled = false;
     void (async () => {
       const stored = await AsyncStorage.getItem('betterroads_auto_journey_enabled');
-      // Default ON: null (first launch) = ON. Explicit '0' = user opted out.
-      const enabled = stored === null || stored === '1';
+      const hasBgPerm = await JourneyRecorder.hasAutoJourneyPermissions();
+      const canStart = shouldAutoStartAutoJourney(stored, hasBgPerm);
 
-      // First launch: show a one-time explanation so users know autopilot is on
-      if (stored === null) {
-        void AsyncStorage.setItem('betterroads_auto_journey_enabled', '1');
-        Alert.alert(
-          'Autopilot On',
-          'BetterRoads will automatically detect when you start driving and record road data. You can turn this off anytime from the dashboard.',
-          [
-            { text: 'Got it' },
-            { text: 'Turn Off', onPress: () => { setAutoJourneyEnabled(false); void AsyncStorage.setItem('betterroads_auto_journey_enabled', '0'); } },
-          ],
-        );
-      }
-
-      if (cancelled || !enabled) {
+      if (cancelled || !canStart) {
+        if (!cancelled && stored === '1' && !hasBgPerm) {
+          void AsyncStorage.setItem('betterroads_auto_journey_enabled', '0');
+          setAutoJourneyEnabled(false);
+        }
         setAutoJourneyState('idle');
         return;
       }
@@ -240,10 +239,11 @@ export default function App() {
   }, [user, autoJourneyEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    void AsyncStorage.getItem('betterroads_auto_journey_enabled').then((value) => {
-      // Default ON: null means first launch, treat as enabled
-      setAutoJourneyEnabled(value === null || value === '1');
-    });
+    void (async () => {
+      const value = await AsyncStorage.getItem('betterroads_auto_journey_enabled');
+      const hasBgPerm = await JourneyRecorder.hasAutoJourneyPermissions();
+      setAutoJourneyEnabled(shouldAutoStartAutoJourney(value, hasBgPerm));
+    })();
   }, []);
 
   // Auto-flush pending collections on foregrounding or periodically if pending > 0
@@ -464,7 +464,7 @@ export default function App() {
         autoControllerRef.current?.resume();
         return;
       }
-      const hasPermission = await JourneyRecorder.requestPermissions();
+      const hasPermission = await JourneyRecorder.requestForegroundPermissions();
       if (!hasPermission) {
         setMessage('Location and notification permissions are required to record a journey safely.');
         autoControllerRef.current?.resume();
@@ -570,6 +570,53 @@ export default function App() {
     } finally { journeyBusy.current = false; }
   }, [autoJourneyState]);
 
+  const handleToggleAutoJourney = useCallback(async (enabled: boolean) => {
+    const hasBgPerm = await JourneyRecorder.hasAutoJourneyPermissions();
+    const action = resolveAutoJourneyToggleAction(enabled, hasBgPerm);
+    if (action === 'disable') {
+      setAutoJourneyEnabled(false);
+      void AsyncStorage.setItem('betterroads_auto_journey_enabled', '0');
+      setAutoJourneyEpoch((value) => value + 1);
+      return;
+    }
+    if (action === 'enable_directly') {
+      setAutoJourneyEnabled(true);
+      void AsyncStorage.setItem('betterroads_auto_journey_enabled', '1');
+      setAutoJourneyEpoch((value) => value + 1);
+      return;
+    }
+    // Show standalone Prominent Disclosure modal BEFORE triggering OS background location prompt
+    setBgDisclosureVisible(true);
+  }, []);
+
+  const handleContinueBackgroundDisclosure = useCallback(async () => {
+    if (bgDisclosureBusy) return;
+    setBgDisclosureBusy(true);
+    try {
+      const granted = await JourneyRecorder.requestBackgroundLocationAfterDisclosure();
+      setBgDisclosureVisible(false);
+      if (granted) {
+        await AsyncStorage.setItem('betterroads_auto_journey_enabled', '1');
+        setAutoJourneyEnabled(true);
+        setAutoJourneyEpoch((value) => value + 1);
+        setMessage('Autopilot enabled — BetterRoads will detect rides automatically.');
+      } else {
+        await AsyncStorage.setItem('betterroads_auto_journey_enabled', '0');
+        setAutoJourneyEnabled(false);
+        setMessage('Background location ("Allow all the time") was not granted. Autopilot remains off; you can still record manually with Start Journey.');
+      }
+    } finally {
+      setBgDisclosureBusy(false);
+    }
+  }, [bgDisclosureBusy]);
+
+  const handleDeclineBackgroundDisclosure = useCallback(() => {
+    if (bgDisclosureBusy) return;
+    setBgDisclosureVisible(false);
+    setAutoJourneyEnabled(false);
+    void AsyncStorage.setItem('betterroads_auto_journey_enabled', '0');
+  }, [bgDisclosureBusy]);
+
   // 1. Splash Screen
   if (booting) {
     return <SplashView statusText="Connecting..." />;
@@ -646,11 +693,7 @@ export default function App() {
         message={message}
         autoJourneyActive={autoJourneyState === 'recording' || autoJourneyState === 'stopping'}
         autoJourneyEnabled={autoJourneyEnabled}
-        onToggleAutoJourney={(enabled) => {
-          setAutoJourneyEnabled(enabled);
-          void AsyncStorage.setItem('betterroads_auto_journey_enabled', enabled ? '1' : '0');
-          setAutoJourneyEpoch((value) => value + 1);
-        }}
+        onToggleAutoJourney={(enabled) => void handleToggleAutoJourney(enabled)}
         onStartJourney={() => void startJourney()}
         onStopJourney={() => void stopJourney()}
         onFlushPending={() => void handleFlushPending()}
@@ -670,6 +713,13 @@ export default function App() {
         visible={feedbackOpen}
         onClose={() => setFeedbackOpen(false)}
         user={user}
+      />
+
+      <BackgroundLocationDisclosureModal
+        visible={bgDisclosureVisible}
+        busy={bgDisclosureBusy}
+        onContinue={() => void handleContinueBackgroundDisclosure()}
+        onDecline={handleDeclineBackgroundDisclosure}
       />
     </>
   );

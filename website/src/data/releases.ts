@@ -18,10 +18,38 @@ export type ReleaseItem = {
 
 export const RELEASES: ReleaseItem[] = [
   {
+    version: '1.6.1',
+    tag: 'v1.6.1',
+    date: '29 December 2026',
+    isLatest: true,
+    title: 'Google Play Background Location Disclosure & Explicit Autopilot Consent',
+    summary:
+      'Adds a standalone prominent disclosure modal before requesting background location permission, switches Autopilot to explicit opt-in, and keeps manual Start Journey strictly on foreground location + foreground service.',
+    apkUrl: '/downloads/BetterRoads.apk',
+    apkSize: '37.8 MB',
+    sections: [
+      {
+        category: 'Permissions & Privacy',
+        items: [
+          {
+            title: 'Standalone Prominent Disclosure for Autopilot',
+            description:
+              'Turning on Autopilot now presents a clear in-app disclosure modal with Continue and Not Now options before triggering the Android background location prompt.',
+          },
+          {
+            title: 'Opt-in Autopilot & Foreground-Only Manual Mode',
+            description:
+              'Autopilot starts off by default so no background location dialog fires on launch. Manual Start Journey uses foreground location and notification permissions only.',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '1.6.0',
     tag: 'v1.6.0',
     date: '30 October 2026',
-    isLatest: true,
+    isLatest: false,
     title: 'Visual Rider Guide, Multi-Device Responsive Layouts & Anti-Leak Gates',
     summary:
       'Interactive visual guide for hands-free Google Maps rides, multi-device responsive optimization across 13 device form factors, disposable email blocking, strict SQL leak masking, and automated pre-build test gates.',
