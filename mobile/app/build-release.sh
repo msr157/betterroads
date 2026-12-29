@@ -5,6 +5,13 @@
 # Produces app-release.aab + app-release.apk in /proj/android/app/build/outputs/.
 set -euo pipefail
 cd /proj
+HOST_OWNER="$(stat -c '%u:%g' /proj/package.json 2>/dev/null || echo '0:0')"
+cleanup_ownership() {
+  if [ "$HOST_OWNER" != "0:0" ]; then
+    chown -R "$HOST_OWNER" /proj 2>/dev/null || true
+  fi
+}
+trap cleanup_ownership EXIT
 export CI=1
 export NODE_ENV=production
 export GRADLE_OPTS="-Xmx3g -XX:MaxMetaspaceSize=1g"
@@ -13,13 +20,25 @@ export EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID="${EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:-442
 export EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID="${EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID:-442862883976-dgnrl99otk3nseq195u0jq4kgmrja4a7.apps.googleusercontent.com}"
 
 yes | sdkmanager --licenses >/dev/null 2>&1 || true
+NDK_PKG="ndk;27.1.12297006"
+if [ ! -d "/opt/android/ndk/27.1.12297006" ]; then
+  echo "▶ Installing Android $NDK_PKG via sdkmanager..."
+  for attempt in 1 2 3; do
+    if yes | sdkmanager "$NDK_PKG"; then
+      break
+    fi
+    echo "⚠ sdkmanager attempt $attempt failed; retrying in 5s..."
+    sleep 5
+  done
+  test -d "/opt/android/ndk/27.1.12297006"
+fi
 
 # Clean any leftover build artefacts from prior runs (avoids ENOTEMPTY on npm ci
 # when the source tree is mounted from a Windows host and Gradle/CMake outputs persist).
 find /proj/node_modules -name "build" -maxdepth 5 -type d -exec rm -rf {} + 2>/dev/null || true
 find /proj/node_modules -name ".cxx" -maxdepth 5 -type d -exec rm -rf {} + 2>/dev/null || true
 
-npm ci --no-audit --no-fund
+npm ci --include=dev --no-audit --no-fund
 echo "▶ Verifying mobile TypeScript types and unit tests..."
 npm run typecheck
 npm test
