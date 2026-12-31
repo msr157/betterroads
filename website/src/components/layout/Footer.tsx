@@ -1,4 +1,4 @@
-import { SITE, SOCIALS } from "@/lib/constants";
+import { APP_DOWNLOAD, SITE, SOCIALS } from "@/lib/constants";
 import Flag from "@/components/ui/Flag";
 
 export default function Footer() {
@@ -29,6 +29,14 @@ export default function Footer() {
               className="link-underline text-sm font-medium text-paper/80 transition-colors hover:text-paper"
             >
               Guide
+            </a>
+            <a
+              href={APP_DOWNLOAD.playStoreUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="link-underline text-sm font-medium text-saffron transition-colors hover:text-paper"
+            >
+              Google Play
             </a>
             <a
               href="/app"

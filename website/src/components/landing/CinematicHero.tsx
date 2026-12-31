@@ -2,7 +2,7 @@ import { Suspense, lazy, useRef } from 'react';
 import { motion, type Variants } from 'framer-motion';
 import { SocialIcon } from '@/components/ui/SocialIcons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { SITE, SOCIALS, LEGAL } from '@/lib/constants';
+import { SITE, SOCIALS, LEGAL, APP_DOWNLOAD } from '@/lib/constants';
 import { gsap, useGSAP } from '@/lib/gsap';
 
 // Three.js WebGL field — deferred so landing HTML/CSS paints first.
@@ -127,12 +127,23 @@ export default function CinematicHero() {
             </span>
           </motion.p>
 
-          <motion.div variants={fade} className="mt-8 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-8">
+          <motion.div variants={fade} className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-5">
+            <a
+              href={APP_DOWNLOAD.playStoreUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="landing-cta inline-flex items-center justify-center gap-2.5 rounded-full bg-[#e0611c] px-8 py-3.5 font-display text-base font-semibold text-[#0a0d14] shadow-[0_18px_40px_-16px_rgba(224,97,28,0.75)] transition-transform hover:scale-[1.02] active:scale-[0.98] sm:px-10 sm:py-4 sm:text-lg"
+            >
+              <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3.609 1.814 13.792 12 3.61 22.186a.996.996 0 0 1-.61-.92V2.734a1 1 0 0 1 .609-.92Zm10.89 10.893 2.302 2.302-10.937 6.333 8.635-8.635Zm3.199-3.198 2.807 1.626a1 1 0 0 1 0 1.73l-2.808 1.626L15.206 12l2.492-2.491ZM5.864 2.658 16.8 8.99l-2.302 2.302-8.634-8.634Z" />
+              </svg>
+              Get it on Google Play
+            </a>
             <a
               href="/app"
-              className="landing-cta inline-flex items-center justify-center rounded-full bg-[#e0611c] px-9 py-3.5 font-display text-base font-semibold text-[#0a0d14] shadow-[0_18px_40px_-16px_rgba(224,97,28,0.75)] transition-transform hover:scale-[1.02] active:scale-[0.98] sm:px-11 sm:py-4 sm:text-lg"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-6 py-3.5 font-display text-sm font-semibold text-[#f8fafc] transition-colors hover:border-white/50 hover:bg-white/5"
             >
-              Download the App
+              Direct APK · v{APP_DOWNLOAD.version}
             </a>
             <a
               href="#story"

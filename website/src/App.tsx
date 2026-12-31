@@ -58,8 +58,8 @@ export default function App() {
     return (
       <>
         <SeoHead
-          title="Download BetterRoads Android APK | Citizen road map India"
-          description="Download the BetterRoads Android app to record road-quality journeys and help build India’s open pothole map."
+          title="Download BetterRoads on Google Play & Android APK | Citizen road map India"
+          description="Install Better Roads from Google Play or download the Android APK to record road-quality journeys and help build India’s open pothole map."
           path="/app"
           jsonLd={[buildOrganizationJsonLd(), buildSoftwareJsonLd()]}
         />

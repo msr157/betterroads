@@ -6,7 +6,8 @@
 
 - Official site: https://betterroads.org
 - Public map: https://betterroads.org/map
-- Android app download: https://betterroads.org/app
+- Google Play Store: https://play.google.com/store/apps/details?id=org.betterroads.app
+- Android app download & direct APK: https://betterroads.org/app
 - Mission: Freedom from Potholes — phone-proof of bad roads, published openly for civic pressure
 - Operator: Bonbern Think Tank Studio Private Limited (Mumbai, India)
 - Not affiliated with Michelin BetterRoads / RoadBotics

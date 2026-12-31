@@ -94,7 +94,8 @@ const llms = `# BetterRoads
 
 - Official site: ${ORIGIN}
 - Public map: ${ORIGIN}/map
-- Android app download: ${ORIGIN}/app
+- Google Play Store: https://play.google.com/store/apps/details?id=org.betterroads.app
+- Android app download & direct APK: ${ORIGIN}/app
 - Mission: Freedom from Potholes — phone-proof of bad roads, published openly for civic pressure
 - Operator: Bonbern Think Tank Studio Private Limited (Mumbai, India)
 - Not affiliated with Michelin BetterRoads / RoadBotics

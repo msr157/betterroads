@@ -86,7 +86,7 @@ export const APP_DOWNLOAD = {
   apkName: 'BetterRoads.apk',
   requirement: 'Android 10 or newer',
   packageId: 'org.betterroads.app',
-  playStoreUrl: '', // filled when the Play listing goes live
+  playStoreUrl: 'https://play.google.com/store/apps/details?id=org.betterroads.app',
   releaseNotesUrl: '/releases',
 } as const;
 

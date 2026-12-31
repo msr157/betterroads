@@ -22,10 +22,12 @@ export default function ReleasesPage() {
           </a>
           <div className="flex items-center gap-5">
             <a
-              href="/app"
+              href={APP_DOWNLOAD.playStoreUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               className="rounded-full bg-saffron px-4 py-1.5 text-xs font-semibold text-paper shadow-sm transition-colors hover:bg-ink"
             >
-              Download APK
+              Google Play
             </a>
             <a
               href="/map"
@@ -101,14 +103,24 @@ export default function ReleasesPage() {
                 </p>
               </div>
 
-              <a
-                href={APP_DOWNLOAD.apkUrl}
-                download={APP_DOWNLOAD.apkName}
-                className="inline-flex items-center gap-2 rounded-full bg-saffron px-7 py-3.5 font-display text-base font-bold text-paper shadow-[0_12px_28px_-8px_rgba(224,97,28,0.6)] transition-transform hover:-translate-y-0.5 hover:bg-ink"
-              >
-                <span>Download APK ({latestRelease.apkSize})</span>
-                <span className="text-paper/80">↓</span>
-              </a>
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href={APP_DOWNLOAD.playStoreUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-full bg-saffron px-7 py-3.5 font-display text-base font-bold text-paper shadow-[0_12px_28px_-8px_rgba(224,97,28,0.6)] transition-transform hover:-translate-y-0.5 hover:bg-ink"
+                >
+                  <span>Get on Google Play</span>
+                </a>
+                <a
+                  href={APP_DOWNLOAD.apkUrl}
+                  download={APP_DOWNLOAD.apkName}
+                  className="inline-flex items-center gap-2 rounded-full border border-line-strong bg-paper px-5 py-3.5 font-display text-sm font-bold text-ink transition-colors hover:border-ink hover:bg-ink hover:text-paper"
+                >
+                  <span>APK ({latestRelease.apkSize})</span>
+                  <span>↓</span>
+                </a>
+              </div>
             </div>
 
             <h2 className="mt-6 font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">

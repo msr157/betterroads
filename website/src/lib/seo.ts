@@ -78,7 +78,7 @@ export const GLOBAL_FAQS: Array<{ q: string; a: string }> = [
   },
   {
     q: 'Where can I download the BetterRoads Android app?',
-    a: `The latest APK (v${APP_DOWNLOAD.version}) is available at betterroads.org/app for ${APP_DOWNLOAD.requirement}. Release notes live at betterroads.org/releases.`,
+    a: `Get Better Roads on Google Play (https://play.google.com/store/apps/details?id=org.betterroads.app) or download the latest direct APK (v${APP_DOWNLOAD.version}) at betterroads.org/app for ${APP_DOWNLOAD.requirement}. Release notes live at betterroads.org/releases.`,
   },
   {
     q: 'Who operates BetterRoads and where are you based?',
@@ -452,8 +452,9 @@ export function buildSoftwareJsonLd() {
     applicationCategory: 'LifestyleApplication',
     offer: { '@type': 'Offer', price: '0', priceCurrency: 'INR' },
     softwareVersion: APP_DOWNLOAD.version,
-    downloadUrl: absoluteUrl('/app'),
-    installUrl: absoluteUrl(APP_DOWNLOAD.apkUrl),
+    downloadUrl: APP_DOWNLOAD.playStoreUrl,
+    installUrl: APP_DOWNLOAD.playStoreUrl,
+    sameAs: APP_DOWNLOAD.playStoreUrl,
     description:
       'Android app for citizen road-quality mapping in India — record journeys and help build the open pothole map.',
   };

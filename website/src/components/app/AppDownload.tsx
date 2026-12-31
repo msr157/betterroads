@@ -78,24 +78,34 @@ export default function AppDownload() {
 
         {/* Download card */}
         <div className="mt-10 rounded-2xl border border-line bg-paper-2 p-8">
-          <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-            <a
-              href={APP_DOWNLOAD.apkUrl}
-              download={APP_DOWNLOAD.apkName}
-              className="rounded-full bg-saffron px-9 py-4 font-display text-lg font-semibold text-paper shadow-[0_18px_44px_-14px_rgba(224,97,28,0.7)] transition-colors hover:bg-ink"
-            >
-              Download for Android
-            </a>
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-wrap items-center gap-3">
+              <a
+                href={APP_DOWNLOAD.playStoreUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2.5 rounded-full bg-saffron px-8 py-4 font-display text-lg font-semibold text-paper shadow-[0_18px_44px_-14px_rgba(224,97,28,0.7)] transition-colors hover:bg-ink"
+              >
+                <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M3.609 1.814 13.792 12 3.61 22.186a.996.996 0 0 1-.61-.92V2.734a1 1 0 0 1 .609-.92Zm10.89 10.893 2.302 2.302-10.937 6.333 8.635-8.635Zm3.199-3.198 2.807 1.626a1 1 0 0 1 0 1.73l-2.808 1.626L15.206 12l2.492-2.491ZM5.864 2.658 16.8 8.99l-2.302 2.302-8.634-8.634Z" />
+                </svg>
+                Get it on Google Play
+              </a>
+              <a
+                href={APP_DOWNLOAD.apkUrl}
+                download={APP_DOWNLOAD.apkName}
+                className="inline-flex items-center gap-2 rounded-full border border-line-strong bg-paper px-6 py-4 font-display text-base font-semibold text-ink transition-colors hover:border-ink hover:bg-ink hover:text-paper"
+              >
+                Direct APK ↓
+              </a>
+            </div>
             <div className="text-sm leading-relaxed text-ink-2">
               <p>
-                Version {APP_DOWNLOAD.version} · early access APK ·{' '}
+                Version {APP_DOWNLOAD.version} · Live on Google Play &amp; direct APK ·{' '}
                 {APP_DOWNLOAD.requirement}
               </p>
               <p className="text-ink-3">
-                Free, no email or Google account needed.{' '}
-                {APP_DOWNLOAD.playStoreUrl
-                  ? ''
-                  : 'Coming to Google Play soon.'}
+                Free, no email or Google account required. Automatic updates via Google Play.
               </p>
               <div className="flex items-center gap-3 pt-1">
                 <button
@@ -146,10 +156,18 @@ export default function AppDownload() {
           </h2>
           <div className="mt-3 space-y-3 text-[0.975rem] leading-relaxed text-ink-2">
             <p>
-              Open the downloaded <strong className="text-ink">{APP_DOWNLOAD.apkName}</strong>{' '}
-              from your notifications or Files app. Android will ask you to allow
-              installs from your browser the first time — that prompt exists because
-              this build comes straight from us instead of the Play Store.
+              Install directly from{' '}
+              <a
+                href={APP_DOWNLOAD.playStoreUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="link-underline font-medium text-saffron"
+              >
+                Google Play
+              </a>{' '}
+              for automatic updates (recommended), or open the downloaded{' '}
+              <strong className="text-ink">{APP_DOWNLOAD.apkName}</strong> from your
+              notifications or Files app to sideload directly.
             </p>
           </div>
         </section>
@@ -314,9 +332,17 @@ export default function AppDownload() {
                 <a
                   href={APP_DOWNLOAD.apkUrl}
                   download={APP_DOWNLOAD.apkName}
+                  className="rounded-full border border-line-strong px-5 py-2 text-xs font-semibold text-ink hover:bg-paper-2 transition-colors"
+                >
+                  Direct APK
+                </a>
+                <a
+                  href={APP_DOWNLOAD.playStoreUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="rounded-full bg-saffron px-5 py-2 text-xs font-semibold text-paper shadow-sm hover:bg-ink transition-colors"
                 >
-                  Download APK
+                  Get on Google Play
                 </a>
               </div>
             </div>

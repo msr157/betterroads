@@ -382,15 +382,23 @@ export default function DriverGuide() {
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-4">
             <a
-              href={APP_DOWNLOAD.apkUrl}
-              download={APP_DOWNLOAD.apkName}
+              href={APP_DOWNLOAD.playStoreUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               className="rounded-full bg-saffron px-8 py-3.5 font-display text-base font-semibold text-paper shadow-lg hover:bg-paper hover:text-ink transition-colors"
             >
-              Download Android APK (v{APP_DOWNLOAD.version})
+              Get it on Google Play
+            </a>
+            <a
+              href={APP_DOWNLOAD.apkUrl}
+              download={APP_DOWNLOAD.apkName}
+              className="rounded-full border border-paper/30 px-7 py-3.5 font-display text-base font-semibold text-paper hover:bg-paper/10 transition-colors"
+            >
+              Direct APK (v{APP_DOWNLOAD.version})
             </a>
             <a
               href="/map"
-              className="rounded-full border border-paper/20 px-8 py-3.5 font-display text-base font-semibold text-paper hover:bg-paper/10 transition-colors"
+              className="rounded-full border border-paper/20 px-7 py-3.5 font-display text-base font-semibold text-paper/85 hover:bg-paper/10 transition-colors"
             >
               Explore Public Map →
             </a>
