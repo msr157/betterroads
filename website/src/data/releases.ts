@@ -18,10 +18,38 @@ export type ReleaseItem = {
 
 export const RELEASES: ReleaseItem[] = [
   {
+    version: '1.6.2',
+    tag: 'v1.6.2',
+    date: '31 December 2026',
+    isLatest: true,
+    title: 'Android Status Bar Clearance & Friendly Sign-In Error Handling',
+    summary:
+      'Fixes Android edge-to-edge status bar overlap on Profile and Dashboard screens, adds bottom navigation clearance, masks raw Google Sign-In SDK diagnostics with clear fallback guidance, and enables automated Google Play publishing.',
+    apkUrl: '/downloads/BetterRoads.apk',
+    apkSize: '37.8 MB',
+    sections: [
+      {
+        category: 'UI & Reliability',
+        items: [
+          {
+            title: 'Android status bar and navigation clearance',
+            description:
+              'Moves top status bar padding to the root container with an opaque dark status bar so scrolling content never slides behind clock or battery icons.',
+          },
+          {
+            title: 'User-friendly sign-in error messages',
+            description:
+              'Replaces raw Google Sign-In SDK diagnostics with clear guidance to continue via Email OTP or guest mode when unavailable.',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '1.6.1',
     tag: 'v1.6.1',
     date: '29 December 2026',
-    isLatest: true,
+    isLatest: false,
     title: 'Google Play Background Location Disclosure & Explicit Autopilot Consent',
     summary:
       'Adds a standalone prominent disclosure modal before requesting background location permission, switches Autopilot to explicit opt-in, and keeps manual Start Journey strictly on foreground location + foreground service.',

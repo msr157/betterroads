@@ -158,6 +158,7 @@ jobs:
           tracks: ${{ github.event_name == 'workflow_dispatch' && inputs.play_track || 'production' }}
           releaseName: ${{ env.APP_VERSION }} (${{ env.APP_VERSION_CODE }})
           status: ${{ github.event_name == 'workflow_dispatch' && inputs.play_status || 'completed' }}
+          whatsNewDirectory: mobile/app/whatsnew
 
       - name: Publish test prerelease
         if: steps.release.outputs.channel == 'test'

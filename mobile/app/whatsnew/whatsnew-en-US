@@ -1,0 +1,4 @@
+• Fixed Android status bar overlap on Profile and Dashboard screens so content never scrolls behind clock/battery icons.
+• Added bottom navigation bar clearance for easier access to profile actions.
+• Replaced raw Google Sign-In error messages with friendly guidance to use Email OTP or guest mode when unavailable.
+• Enabled automated Google Play release pipeline.
