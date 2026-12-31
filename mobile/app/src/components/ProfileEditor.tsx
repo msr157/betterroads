@@ -735,6 +735,7 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: theme.bg,
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0,
   },
   scrollContainer: {
     flex: 1,
@@ -742,8 +743,8 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) + 12 : 12,
-    paddingBottom: 40,
+    paddingTop: 12,
+    paddingBottom: 60,
     gap: 14,
     width: '100%',
     maxWidth: 520,

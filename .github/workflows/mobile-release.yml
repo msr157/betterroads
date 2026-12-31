@@ -17,6 +17,18 @@ on:
         description: Release tag (for example test-v1.1.0-rc.1)
         required: true
         type: string
+      play_track:
+        description: Google Play track (stable channel only)
+        required: false
+        default: production
+        type: choice
+        options: [none, internal, alpha, beta, production]
+      play_status:
+        description: Google Play release status
+        required: false
+        default: completed
+        type: choice
+        options: [completed, draft]
 
 permissions:
   contents: write
@@ -84,9 +96,8 @@ jobs:
         run: |
           df -h / | awk 'NR==2 {print "Disk free: "$4" ("$5" used)"}'
           node scripts/build-apk.mjs
-          # Expose the app.json version to later steps so the publish
-          # step can select only this run's timestamped artifacts.
-          node -e "const v=require('./mobile/app/app.json').expo.version; require('fs').writeFileSync(process.env.GITHUB_ENV, 'APP_VERSION='+v+'\n', {flag:'a'})"
+          # Expose app.json version and versionCode to later steps.
+          node -e "const e=require('./mobile/app/app.json').expo; require('fs').appendFileSync(process.env.GITHUB_ENV, 'APP_VERSION='+e.version+'\nAPP_VERSION_CODE='+e.android.versionCode+'\n')"
 
 
       - name: Publish stable release
@@ -108,6 +119,45 @@ jobs:
             mobile/app/release/BetterRoads.apk
             mobile/app/release/BetterRoads-v${{ env.APP_VERSION }}_*.apk
             mobile/app/release/BetterRoads-v${{ env.APP_VERSION }}_*.aab
+
+      - name: Sync APK to live betterroads.org downloads (self-hosted mainframe)
+        if: steps.release.outputs.channel == 'stable'
+        shell: bash
+        run: |
+          DEST="/home/mayank/services/rackops-website-html/downloads/BetterRoads.apk"
+          if [[ -d "$(dirname "$DEST")" && -w "$(dirname "$DEST")" ]]; then
+            cp -f mobile/app/release/BetterRoads.apk "${DEST}.tmp"
+            chmod 644 "${DEST}.tmp"
+            mv -f "${DEST}.tmp" "$DEST"
+            echo "Synced BetterRoads.apk to $DEST"
+          else
+            echo "::notice::Live downloads dir not writable on this runner; skipping direct APK sync."
+          fi
+
+      - name: Check Google Play credentials
+        id: play
+        if: steps.release.outputs.channel == 'stable'
+        shell: bash
+        env:
+          PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [[ -n "$PLAY_SA_JSON" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret not set; skipping automatic Google Play upload."
+          fi
+
+      - name: Upload AAB to Google Play
+        if: steps.release.outputs.channel == 'stable' && steps.play.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.play_track != 'none')
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: org.betterroads.app
+          releaseFiles: mobile/app/release/BetterRoads-v${{ env.APP_VERSION }}_*.aab
+          tracks: ${{ github.event_name == 'workflow_dispatch' && inputs.play_track || 'production' }}
+          releaseName: ${{ env.APP_VERSION }} (${{ env.APP_VERSION_CODE }})
+          status: ${{ github.event_name == 'workflow_dispatch' && inputs.play_status || 'completed' }}
 
       - name: Publish test prerelease
         if: steps.release.outputs.channel == 'test'

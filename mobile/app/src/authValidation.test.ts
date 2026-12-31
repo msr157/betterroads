@@ -78,6 +78,15 @@ test('sanitizeAuthError blocks raw SQL queries, ORM errors, stack traces, and po
     sanitizeAuthError('Please enter a valid email address.', fallback),
     'Please enter a valid email address.',
   );
+
+  // Raw Google Sign-In developer errors must be replaced with a friendly message
+  assert.equal(
+    sanitizeAuthError(
+      'DEVELOPER_ERROR: Follow troubleshooting instructions at https://react-native-google-signin.github.io/docs/troubleshooting',
+      fallback,
+    ),
+    'Google Sign-In is temporarily unavailable on this build. Please continue with Email OTP or guest mode.',
+  );
   assert.equal(
     sanitizeAuthError('Verification code expired or not found. Please request a new code.', fallback),
     'Verification code expired or not found. Please request a new code.',

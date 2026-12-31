@@ -57,7 +57,7 @@ for (const [k, v] of Object.entries(process.env)) {
   }
 }
 
-const args = ['run', '--rm', ...envArgs, '-v', `${app}:/proj`, '-v', `${signing}:/signing:ro`, '-v', 'betterroads-gradle-cache:/root/.gradle', '-w', '/proj', image, 'bash', '/proj/build-release.sh'];
+const args = ['run', '--rm', ...envArgs, '-v', `${app}:/proj`, '-v', `${signing}:/signing:ro`, '-v', 'betterroads-gradle-home:/opt/gradle-home', '-w', '/proj', image, 'bash', '/proj/build-release.sh'];
 console.log(`Building BetterRoads Android ${channel} release with ${image}`);
 const result = spawnSync('docker', args, { stdio: 'inherit' });
 if (result.status !== 0) process.exit(result.status ?? 1);

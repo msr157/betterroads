@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Platform } from 'react-native';
+import { Alert, AppState, Platform, StatusBar } from 'react-native';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { JourneyRecorder, type CollectionRecorderSnapshot } from '@/journeyRecorder';
 import { AutoJourneyController, type AutoJourneyState } from '@/autoJourney';
+import { sanitizeAuthError } from '@/authValidation';
 import {
   resolveAutoJourneyToggleAction,
   shouldAutoStartAutoJourney,
@@ -275,7 +276,9 @@ export default function App() {
       }
     } catch (e: any) {
       if (e.code !== 'SIGN_IN_CANCELLED') {
-        setAuthError(e.message || 'Google sign-in failed.');
+        setAuthError(
+          sanitizeAuthError(e.message || 'Google sign-in failed.', 'Google sign-in failed. Please try again.'),
+        );
       }
     } finally {
       setAuthLoading(false);
@@ -510,55 +513,67 @@ export default function App() {
 
   // 1. Splash Screen
   if (booting) {
-    return <SplashView statusText="Connecting..." />;
+    return (
+      <>
+        <StatusBar barStyle="light-content" backgroundColor="#0a0a0a" translucent={false} />
+        <SplashView statusText="Connecting..." />
+      </>
+    );
   }
 
   // 2. Onboarding Screen (if user is not signed in)
   if (!user) {
     return (
-      <OnboardingView
-        onEnter={() => void handleEnter()}
-        onGoogleLogin={() => void handleGoogleLogin()}
-        onEmailLogin={handleEmailLogin}
-        googleAuthEnabled={GOOGLE_AUTH_ENABLED}
-        loading={authLoading}
-        error={authError}
-      />
+      <>
+        <StatusBar barStyle="light-content" backgroundColor="#0a0a0a" translucent={false} />
+        <OnboardingView
+          onEnter={() => void handleEnter()}
+          onGoogleLogin={() => void handleGoogleLogin()}
+          onEmailLogin={handleEmailLogin}
+          googleAuthEnabled={GOOGLE_AUTH_ENABLED}
+          loading={authLoading}
+          error={authError}
+        />
+      </>
     );
   }
 
   // 3. Profile Editor Screen (opened immediately after onboarding or manually via profile pill)
   if (editingProfile) {
     return (
-      <ProfileEditor
-        user={user}
-        isInitialSetup={isInitialSetup}
-        onSaved={(next) => {
-          setUser(next);
-          setEditingProfile(false);
-          setIsInitialSetup(false);
-        }}
-        onDeleted={() => {
-          setUser(null);
-          setEditingProfile(false);
-          setIsInitialSetup(false);
-        }}
-        onCancel={() => {
-          setEditingProfile(false);
-          setIsInitialSetup(false);
-        }}
-        onLogout={() => {
-          setUser(null);
-          setEditingProfile(false);
-          setIsInitialSetup(false);
-        }}
-      />
+      <>
+        <StatusBar barStyle="light-content" backgroundColor="#0a0a0a" translucent={false} />
+        <ProfileEditor
+          user={user}
+          isInitialSetup={isInitialSetup}
+          onSaved={(next) => {
+            setUser(next);
+            setEditingProfile(false);
+            setIsInitialSetup(false);
+          }}
+          onDeleted={() => {
+            setUser(null);
+            setEditingProfile(false);
+            setIsInitialSetup(false);
+          }}
+          onCancel={() => {
+            setEditingProfile(false);
+            setIsInitialSetup(false);
+          }}
+          onLogout={() => {
+            setUser(null);
+            setEditingProfile(false);
+            setIsInitialSetup(false);
+          }}
+        />
+      </>
     );
   }
 
   // 4. Main Journey Recording Dashboard
   return (
     <>
+      <StatusBar barStyle="light-content" backgroundColor="#0a0a0a" translucent={false} />
       <JourneyDashboard
         user={user}
         vehicle={vehicle}

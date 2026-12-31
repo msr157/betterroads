@@ -76,12 +76,19 @@ export function resolveDeviceLayout(width: number, height: number) {
   };
 }
 
-/** Never show raw SQL / ORM failures or internal stack traces in the APK. */
+/** Never show raw SQL / ORM failures, stack traces, or Google SDK developer diagnostics in the APK. */
 export function sanitizeAuthError(
   message: string,
   fallback = 'Something went wrong. Please try again.',
 ): string {
   if (!message || typeof message !== 'string') return fallback;
+  if (
+    /DEVELOPER_ERROR|react-native-google-signin|SIGN_IN_FAILED|troubleshooting/i.test(
+      message,
+    )
+  ) {
+    return 'Google Sign-In is temporarily unavailable on this build. Please continue with Email OTP or guest mode.';
+  }
   return /insert into|select\s|update\s|delete\s|drop\s|truncate\s|postgres|failed query|constraint|violates|23505|drizzle|at\s.*\.\w+:\d+/i.test(
     message,
   )
